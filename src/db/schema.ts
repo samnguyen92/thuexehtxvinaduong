@@ -57,6 +57,7 @@ export type OrderStatus = (typeof orderStatus.enumValues)[number];
 export type PaymentMode = (typeof paymentMode.enumValues)[number];
 export type LedgerKind = (typeof ledgerKind.enumValues)[number];
 export type ZaloTarget = "ORDER" | "DRIVER" | "ADMIN";
+export type RefundAccount = { bankBin: string; bankName: string; accountNumber: string; accountName: string };
 
 // ---------- Quản trị ----------
 
@@ -207,6 +208,15 @@ export const orders = pgTable(
     cancelledAt: timestamp({ withTimezone: true }),
     cancelledBy: actorType(),
     cancelReason: text(),
+    /** Số tiền HTX phải hoàn cho khách khi huỷ (tính theo luật huỷ lúc huỷ). */
+    refundAmount: integer().notNull().default(0),
+    /** Đã hoàn bao nhiêu (cộng dồn các lần hoàn). */
+    refundedAmount: integer().notNull().default(0),
+    refundedAt: timestamp({ withTimezone: true }),
+    /** Khoản HTX giữ lại khi khách huỷ sát giờ (mất cọc). */
+    forfeitAmount: integer().notNull().default(0),
+    /** Tài khoản khách nhập để nhận hoàn tiền. */
+    refundAccount: jsonb().$type<RefundAccount>(),
     /** Lần nhắc gần nhất (khách tăng giá / admin) khi chưa có tài xế. */
     remindedAt: timestamp({ withTimezone: true }),
     /** Zalo của khách đã liên kết với đơn này (gửi mã liên kết vào OA). */

@@ -15,8 +15,9 @@ import { formatPhone } from "@/lib/phone";
 import { getSetting } from "@/lib/settings";
 import { driverShareText } from "@/lib/share-text";
 import { formatDateTime, nowMs } from "@/lib/time";
-import { transferContent } from "@/lib/vietqr";
-import { AdvanceButton, AssignDialog, CancelDialog, PaymentDialog, ReleaseButton } from "./admin-controls";
+import { cancelSettlement } from "@/lib/cancel-policy";
+import { transferContent, vietQrImageUrl } from "@/lib/vietqr";
+import { AdvanceButton, AssignDialog, CancelDialog, PaymentDialog, WithdrawDialog } from "./admin-controls";
 
 export const metadata: Metadata = { title: "Chi tiết đơn" };
 
@@ -26,6 +27,9 @@ const EVENT_LABELS: Record<string, string> = {
   assigned: "Tài xế nhận đơn",
   payment: "Ghi nhận thanh toán",
   released: "Trả đơn về chờ tài xế",
+  driver_withdrew: "Tài xế bỏ chuyến, đơn mở lại",
+  refund: "Hoàn tiền cho khách",
+  refund_account: "Khách gửi tài khoản nhận hoàn tiền",
   started: "Bắt đầu chạy",
   completed: "Hoàn thành",
   cancelled: "Huỷ đơn",
@@ -45,8 +49,22 @@ function eventDetail(type: string, data: Record<string, unknown> | null) {
     case "payment":
       return `${n(data.amount)}${data.reference ? ` · mã GD ${data.reference}` : ""}`;
     case "released":
+      return data.reason ? String(data.reason) : null;
+    case "driver_withdrew":
+      return [data.reason, typeof data.penalty === "number" && data.penalty > 0 ? `phí huỷ ${n(data.penalty)}` : null].filter(Boolean).join(" · ");
     case "cancelled":
-      return [data.reason, data.refundable ? "→ cần hoàn tiền cho khách" : null].filter(Boolean).join(" ");
+      return [
+        data.reason,
+        typeof data.refund === "number" && data.refund > 0 ? `hoàn ${n(data.refund)}` : null,
+        typeof data.forfeit === "number" && data.forfeit > 0 ? `HTX giữ ${n(data.forfeit)}` : null,
+        data.refundable ? "→ cần hoàn tiền cho khách" : null,
+      ]
+        .filter(Boolean)
+        .join(" · ");
+    case "refund":
+      return `${n(data.amount)}${data.reference ? ` · mã GD ${data.reference}` : ""}`;
+    case "refund_account":
+      return data.bank ? String(data.bank) : null;
     default:
       return null;
   }
@@ -88,11 +106,19 @@ export default async function OrderDetailPage({ params }: PageProps<"/admin/don-
   const s = order.status;
   const trackingUrl = `${process.env.APP_URL ?? ""}/don/${order.code}?t=${order.trackingToken}`;
   const unpaid = Math.max(0, order.amountDue - order.amountPaid);
-  const hoursToPickup = (order.pickupTime.getTime() - nowMs()) / 3600_000;
-  const cancelWarning =
-    order.amountPaid > 0
-      ? `Khách đã chuyển ${formatVnd(order.amountPaid)}. Khách huỷ trước giờ đón dưới ${rules.freeCancelHours} giờ (còn ${Math.max(0, Math.round(hoursToPickup))} giờ) thì không hoàn; tài xế/HTX huỷ thì hoàn cho khách. Hoàn tiền làm tay.`
-      : "Khách chưa chuyển tiền.";
+  const now = nowMs();
+  const warn = (by: "CUSTOMER" | "ADMIN") => {
+    if (order.amountPaid === 0) return "Khách chưa chuyển tiền, không cần hoàn.";
+    const c = cancelSettlement(order, by, rules.freeCancelHours, now);
+    return c.forfeit > 0
+      ? `Còn ${Math.max(0, Math.round(c.hoursLeft))} giờ tới giờ đón (dưới ${rules.freeCancelHours} giờ): HTX giữ ${formatVnd(c.forfeit)} cọc${c.refund > 0 ? `, hoàn ${formatVnd(c.refund)}` : ""}.`
+      : `Hoàn toàn bộ ${formatVnd(c.refund)} cho khách.`;
+  };
+  const refundLeft = order.refundAmount - order.refundedAmount;
+  const refundQr =
+    s === "CANCELLED" && refundLeft > 0 && order.refundAccount
+      ? vietQrImageUrl(order.refundAccount, refundLeft, `HOAN ${transferContent(order.code)}`)
+      : null;
 
   return (
     <>
@@ -198,7 +224,9 @@ export default async function OrderDetailPage({ params }: PageProps<"/admin/don-
             {(s === "DRIVER_ASSIGNED" || ((s === "CONFIRMED" || s === "IN_PROGRESS") && unpaid > 0)) && (
               <PaymentDialog orderId={order.id} suggested={unpaid || order.amountDue} />
             )}
-            {s === "DRIVER_ASSIGNED" && order.amountPaid === 0 && <ReleaseButton orderId={order.id} />}
+            {(s === "DRIVER_ASSIGNED" || s === "CONFIRMED") && (
+              <WithdrawDialog orderId={order.id} paid={s === "CONFIRMED"} fee={order.platformFee} />
+            )}
             {(s === "CONFIRMED" || s === "IN_PROGRESS") && <AdvanceButton orderId={order.id} status={s} />}
             {(s === "CONFIRMED" || s === "IN_PROGRESS" || s === "COMPLETED") && (
               <Button variant="outline" render={<a href={`/don/${order.code}/hop-dong`} target="_blank" rel="noopener" />} nativeButton={false}>
@@ -206,10 +234,47 @@ export default async function OrderDetailPage({ params }: PageProps<"/admin/don-
               </Button>
             )}
             {(s === "PENDING_DRIVER" || s === "DRIVER_ASSIGNED" || s === "CONFIRMED") && (
-              <CancelDialog orderId={order.id} warning={cancelWarning} />
+              <CancelDialog orderId={order.id} warnings={{ CUSTOMER: warn("CUSTOMER"), ADMIN: warn("ADMIN") }} />
             )}
             {s === "CANCELLED" && <p className="text-sm text-muted-foreground">Lý do: {order.cancelReason ?? "—"}</p>}
           </section>
+
+          {s === "CANCELLED" && order.amountPaid > 0 && (
+            <section className="grid gap-3 rounded-xl border bg-background p-4">
+              <h2 className="font-medium">Hoàn tiền</h2>
+              <dl className="divide-y">
+                <Row label="Khách đã trả">{formatVnd(order.amountPaid)}</Row>
+                <Row label="HTX giữ (mất cọc)">{formatVnd(order.forfeitAmount)}</Row>
+                <Row label="Cần hoàn">
+                  <b>{formatVnd(order.refundAmount)}</b>
+                </Row>
+                <Row label="Đã hoàn">
+                  <b className={refundLeft <= 0 ? "text-emerald-700" : "text-destructive"}>{formatVnd(order.refundedAmount)}</b>
+                </Row>
+              </dl>
+              {refundLeft > 0 &&
+                (order.refundAccount ? (
+                  <div className="grid gap-2 rounded-lg bg-muted p-3 text-sm">
+                    <p>
+                      Khách nhận tại <b>{order.refundAccount.bankName}</b> · {order.refundAccount.accountNumber} ·{" "}
+                      {order.refundAccount.accountName}
+                    </p>
+                    {refundQr && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={refundQr} alt="Mã VietQR hoàn tiền" className="mx-auto w-48 rounded-md bg-white" />
+                    )}
+                    <p className="text-xs text-muted-foreground">Quét bằng app ngân hàng của HTX để chuyển hoàn {formatVnd(refundLeft)}.</p>
+                  </div>
+                ) : (
+                  <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+                    Khách chưa gửi số tài khoản. Trang theo dõi đơn của khách đang hiện ô nhập; có thể gọi khách để hỏi.
+                  </p>
+                ))}
+              {order.refundedAmount < order.amountPaid && (
+                <PaymentDialog orderId={order.id} suggested={Math.max(refundLeft, 0) || order.amountPaid - order.refundedAmount} refund />
+              )}
+            </section>
+          )}
 
           <section className="rounded-xl border bg-background p-4">
             <h2 className="mb-3 font-medium">Lịch sử</h2>

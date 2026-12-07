@@ -3,7 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import type { ActionResult } from "@/lib/action-result";
-import { cancelOrder, loadOrderForCustomer, raisePrice, setPaymentMode } from "@/lib/orders";
+import { BANKS } from "@/lib/banks";
+import { formatVnd } from "@/lib/labels";
+import { cancelOrder, loadOrderForCustomer, raisePrice, saveRefundAccount, setPaymentMode } from "@/lib/orders";
 
 async function owned(code: string, token: string) {
   return loadOrderForCustomer(z.string().max(20).parse(code), z.string().max(64).parse(token));
@@ -35,10 +37,23 @@ export async function customerCancel(code: string, token: string, reason: string
   if (!res.ok) return res;
   return done(
     order.code,
-    res.refundable
-      ? "Đã huỷ đơn. HTX sẽ liên hệ để hoàn tiền cho bạn."
-      : order.amountPaid > 0
-        ? "Đã huỷ đơn. Huỷ trong thời gian không hoàn cọc theo chính sách."
+    res.refund > 0
+      ? `Đã huỷ đơn. HTX sẽ hoàn ${formatVnd(res.refund)}, vui lòng nhập số tài khoản nhận tiền.`
+      : res.forfeit > 0
+        ? "Đã huỷ đơn. Huỷ sát giờ đón nên không hoàn cọc theo chính sách."
         : "Đã huỷ đơn",
   );
+}
+
+export async function customerRefundAccount(code: string, token: string, fd: FormData): Promise<ActionResult> {
+  const order = await owned(code, token);
+  if (!order) return { ok: false, error: "Không tìm thấy đơn" };
+  const bank = BANKS.find((b) => b.bin === String(fd.get("bankBin") ?? ""));
+  if (!bank) return { ok: false, error: "Chọn ngân hàng" };
+  const accountNumber = String(fd.get("accountNumber") ?? "").replace(/\s/g, "");
+  if (!/^\d{6,19}$/.test(accountNumber)) return { ok: false, error: "Số tài khoản không hợp lệ" };
+  const accountName = String(fd.get("accountName") ?? "").trim().toUpperCase().slice(0, 100);
+  if (accountName.length < 3) return { ok: false, error: "Nhập tên chủ tài khoản" };
+  const res = await saveRefundAccount(order.id, { bankBin: bank.bin, bankName: bank.name, accountNumber, accountName });
+  return res.ok ? done(order.code, "Đã gửi số tài khoản. HTX sẽ chuyển hoàn sớm.") : res;
 }

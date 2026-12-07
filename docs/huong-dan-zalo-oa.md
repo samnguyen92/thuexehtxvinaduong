@@ -5,9 +5,9 @@ App tự nhắn qua Zalo OA riêng của app đặt xe (không dùng chung OA ch
 | Người nhận | Khi nào |
 |---|---|
 | Tài xế đã liên kết | Có đơn mới, khách tăng giá, đơn mở lại sau khi đổi tài xế |
-| Khách đã liên kết đơn | Có tài xế nhận (kèm link thanh toán), HTX đã nhận tiền (kèm SĐT tài xế, hợp đồng), chờ lâu chưa có tài xế (gợi ý tăng giá), nhắc chuyến trước giờ đón, đơn bị huỷ |
-| Tài xế của chuyến | Khách đã thanh toán (kèm SĐT khách), nhắc chuyến, chuyến bị huỷ |
-| Admin đã liên kết | Đơn mới, có tài xế nhận, đơn chờ lâu chưa có tài xế, khách/hệ thống huỷ đơn |
+| Khách đã liên kết đơn | Có tài xế nhận (kèm link thanh toán), HTX đã nhận tiền (kèm SĐT tài xế, hợp đồng), chờ lâu chưa có tài xế (gợi ý tăng giá), nhắc chuyến trước giờ đón, đổi tài xế, đơn bị huỷ (kèm số tiền hoàn), HTX đã hoàn tiền |
+| Tài xế của chuyến | Khách đã thanh toán (kèm SĐT khách), nhắc chuyến, chuyến bị huỷ, xác nhận bỏ chuyến (kèm phí huỷ) |
+| Admin đã liên kết | Đơn mới, có tài xế nhận, đơn chờ lâu chưa có tài xế, tài xế bỏ chuyến, khách/hệ thống huỷ đơn, khách gửi tài khoản nhận hoàn tiền |
 
 Tài xế nhắn **DON** vào OA để xem các đơn đang chờ.
 

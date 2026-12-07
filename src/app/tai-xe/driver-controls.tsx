@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Car, Flag, Loader2, Play } from "lucide-react";
+import { Car, Flag, Loader2, Play, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,7 +14,9 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-import { driverAdvance, driverClaim } from "./actions";
+import { Textarea } from "@/components/ui/textarea";
+import { formatVnd } from "@/lib/labels";
+import { driverAdvance, driverClaim, driverWithdraw } from "./actions";
 
 type VehicleOption = { id: string; licensePlate: string; model: string | null };
 
@@ -92,5 +94,54 @@ export function AdvanceButton({ orderId, status }: { orderId: string; status: "C
       {pending ? <Loader2 className="animate-spin" /> : status === "CONFIRMED" ? <Play /> : <Flag />}
       {label}
     </Button>
+  );
+}
+
+/** Tài xế huỷ chuyến đã nhận: đơn quay về cho tài xế khác. */
+export function WithdrawButton({ orderId, summary, penalty }: { orderId: string; summary: string; penalty: number }) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [pending, start] = useTransition();
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger render={<Button variant="ghost" size="sm" className="justify-self-start text-muted-foreground" />}>
+        <Undo2 /> Không chạy được chuyến này
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle>Huỷ nhận chuyến?</DialogTitle>
+          <DialogDescription>
+            {summary}. Chuyến sẽ chuyển cho tài xế khác.
+            {penalty > 0 && (
+              <>
+                {" "}Khách đã thanh toán nên bạn bị ghi nợ phí huỷ <b>{formatVnd(penalty)}</b>.
+              </>
+            )}
+          </DialogDescription>
+        </DialogHeader>
+        <Textarea placeholder="Lý do (xe hỏng, bận việc...)" value={reason} onChange={(e) => setReason(e.target.value)} rows={2} />
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setOpen(false)}>
+            Vẫn chạy
+          </Button>
+          <Button
+            variant="destructive"
+            disabled={pending}
+            onClick={() =>
+              start(async () => {
+                const res = await driverWithdraw(orderId, reason);
+                if (res.ok) {
+                  toast.success(res.message);
+                  setOpen(false);
+                } else toast.error(res.error);
+              })
+            }
+          >
+            {pending && <Loader2 className="animate-spin" />}
+            Huỷ nhận chuyến
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

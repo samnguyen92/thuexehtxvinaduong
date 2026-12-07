@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { and, asc, desc, gte, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { AlertTriangle, ArrowRight } from "lucide-react";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { CopyButton } from "@/components/copy-button";
@@ -25,18 +25,26 @@ const TABS: { key: string; label: string; statuses: OrderStatus[] }[] = [
   { key: "da-xac-nhan", label: "Đã xác nhận", statuses: ["CONFIRMED", "IN_PROGRESS"] },
   { key: "hoan-thanh", label: "Hoàn thành", statuses: ["COMPLETED"] },
   { key: "da-huy", label: "Đã huỷ", statuses: ["CANCELLED"] },
+  { key: "can-hoan", label: "Cần hoàn tiền", statuses: ["CANCELLED"] },
 ];
+
+/** Đơn đã huỷ còn khoản phải hoàn cho khách. */
+const refundPending = sql`${schema.orders.refundAmount} > ${schema.orders.refundedAmount}`;
 
 export default async function OrdersPage({ searchParams }: PageProps<"/admin/don-hang">) {
   const sp = await searchParams;
   const tab = TABS.find((t) => t.key === sp.tab) ?? TABS[0];
   await expireOverdueOrders();
 
-  const [counts, orders, rules] = await Promise.all([
+  const [counts, [refunds], orders, rules] = await Promise.all([
     db
       .select({ status: schema.orders.status, n: sql<number>`count(*)::int` })
       .from(schema.orders)
       .groupBy(schema.orders.status),
+    db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(schema.orders)
+      .where(and(eq(schema.orders.status, "CANCELLED"), refundPending)),
     db.query.orders.findMany({
       where: and(
         inArray(schema.orders.status, tab.statuses),
@@ -44,6 +52,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/admin/don
         tab.key === "hoan-thanh" || tab.key === "da-huy"
           ? gte(schema.orders.updatedAt, new Date(nowMs() - 30 * 86400_000))
           : undefined,
+        tab.key === "can-hoan" ? refundPending : undefined,
       ),
       orderBy: tab.key === "hoan-thanh" || tab.key === "da-huy" ? [desc(schema.orders.updatedAt)] : [asc(schema.orders.pickupTime)],
       with: { customer: true, driver: true, vehicle: true, originZone: true, destinationZone: true },
@@ -61,7 +70,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/admin/don
       <PageHeader title="Đơn đặt xe" description="Tự cập nhật mỗi 15 giây. Bấm vào mã đơn để xem chi tiết và thao tác." />
       <nav className="mb-4 flex gap-1 overflow-x-auto border-b">
         {TABS.map((t) => {
-          const n = count(t.statuses);
+          const n = t.key === "can-hoan" ? (refunds?.n ?? 0) : count(t.statuses);
           return (
             <Link
               key={t.key}
@@ -73,7 +82,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/admin/don
             >
               {t.label}
               {n > 0 && t.key !== "hoan-thanh" && t.key !== "da-huy" && (
-                <span className={cn("rounded-full px-1.5 text-xs", t.key === "cho-tai-xe" ? "bg-primary text-white" : "bg-muted")}>{n}</span>
+                <span className={cn("rounded-full px-1.5 text-xs", t.key === "cho-tai-xe" || t.key === "can-hoan" ? "bg-primary text-white" : "bg-muted")}>{n}</span>
               )}
             </Link>
           );
@@ -145,6 +154,12 @@ export default async function OrdersPage({ searchParams }: PageProps<"/admin/don
                     )}
                     {o.status === "CANCELLED" && o.cancelReason && (
                       <p className="text-xs text-muted-foreground">{o.cancelReason}</p>
+                    )}
+                    {o.refundAmount > o.refundedAmount && (
+                      <p className="text-xs font-medium text-destructive">
+                        Cần hoàn {formatVnd(o.refundAmount - o.refundedAmount)}
+                        {o.refundAccount ? " · đã có STK" : " · chưa có STK"}
+                      </p>
                     )}
                   </TableCell>
                   {tab.key === "cho-tai-xe" && (

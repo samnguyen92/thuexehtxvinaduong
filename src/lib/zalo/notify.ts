@@ -21,6 +21,9 @@ export const ZALO_KIND_LABELS: Record<string, string> = {
   assigned: "Có tài xế nhận",
   confirmed: "Đã thanh toán",
   released: "Đổi tài xế",
+  driver_withdrew: "Tài xế bỏ chuyến",
+  refunded: "Đã hoàn tiền",
+  refund_account: "Khách gửi STK hoàn tiền",
   cancelled: "Huỷ đơn",
   remind_raise: "Nhắc tăng giá",
   no_driver: "Chờ lâu chưa có tài xế",
@@ -187,7 +190,7 @@ export function notifyAssigned(orderId: string) {
   });
 }
 
-export function notifyConfirmed(orderId: string) {
+export function notifyConfirmed(orderId: string, reassigned = false) {
   queueZalo(async () => {
     const o = await loadOrder({ id: orderId });
     if (!o || o.status !== "CONFIRMED") return;
@@ -196,7 +199,9 @@ export function notifyConfirmed(orderId: string) {
       [customerOf(o)],
       "confirmed",
       [
-        `HTX đã nhận ${formatVnd(o.amountPaid)} cho chuyến ${o.code}. Chuyến đã được xác nhận.`,
+        reassigned
+          ? `Đã có tài xế mới cho chuyến ${o.code}. Giá và số tiền bạn đã trả giữ nguyên.`
+          : `HTX đã nhận ${formatVnd(o.amountPaid)} cho chuyến ${o.code}. Chuyến đã được xác nhận.`,
         `Tài xế: ${o.driver?.fullName ?? ""} · ${o.driver ? formatPhone(o.driver.phone) : ""}`,
         `Xe: ${vehicleLine(o)}`,
         `Đón: ${formatDateTime(o.pickupTime)} tại ${o.pickupAddress}`,
@@ -221,17 +226,40 @@ export function notifyConfirmed(orderId: string) {
   });
 }
 
-export function notifyReleased(orderId: string) {
+/** Tài xế bỏ chuyến: báo khách, báo tài xế cũ (kèm phí huỷ), mở lại đơn cho tài xế khác và báo admin. */
+export function notifyReleased(orderId: string, prevDriverId: string, penalty: number) {
   queueZalo(async () => {
     const o = await loadOrder({ id: orderId });
     if (!o || o.status !== "PENDING_DRIVER") return;
     await sendAll(
       [customerOf(o)],
       "released",
-      `Tài xế trước không chạy được chuyến ${o.code}. HTX đang tìm tài xế khác cho bạn, chưa cần chuyển khoản.\n${trackingUrl(o)}`,
+      [
+        `Tài xế trước không chạy được chuyến ${o.code}. HTX đang tìm tài xế khác cho bạn.`,
+        o.amountPaid > 0
+          ? `Giá và ${formatVnd(o.amountPaid)} bạn đã trả giữ nguyên. Nếu không muốn chờ, bạn có thể huỷ và được hoàn toàn bộ.`
+          : "Bạn chưa cần chuyển khoản.",
+        trackingUrl(o),
+      ].join("\n"),
       o.id,
     );
-    await sendAll(await activeDrivers(), "reopened", forDrivers(o, "🔁 ĐƠN MỞ LẠI"), o.id);
+    const prev = await db.query.drivers.findFirst({ where: eq(schema.drivers.id, prevDriverId) });
+    if (prev?.zaloUserId) {
+      await deliver(
+        { type: "DRIVER", id: prev.id, zaloUserId: prev.zaloUserId },
+        "driver_withdrew",
+        `Bạn đã rời chuyến ${o.code} (${route(o)}, ${formatDateTime(o.pickupTime)}).${penalty > 0 ? ` Ghi nợ phí huỷ ${formatVnd(penalty)}.` : ""}`,
+        o.id,
+      );
+    }
+    const others = (await activeDrivers()).filter((d) => d.id !== prevDriverId);
+    await sendAll(others, "reopened", forDrivers(o, "🔁 ĐƠN MỞ LẠI"), o.id);
+    await sendAll(
+      await admins(),
+      "driver_withdrew",
+      `${prev?.fullName ?? "Tài xế"} bỏ chuyến ${o.code} (${route(o)}, ${formatDateTime(o.pickupTime)}). Đơn mở lại${o.amountPaid > 0 ? `, khách đã trả ${formatVnd(o.amountPaid)}` : ""}.\n${appUrl()}/admin/don-hang/${o.id}`,
+      o.id,
+    );
   });
 }
 
@@ -243,7 +271,12 @@ export function notifyCancelled(orderId: string, driverId: string | null) {
     await sendAll(
       [customerOf(o)],
       "cancelled",
-      [`Chuyến ${o.code} (${route(o)}) đã huỷ.`, reason, o.amountPaid > 0 ? "HTX sẽ liên hệ về khoản tiền đã thanh toán theo chính sách huỷ." : "", `${appUrl()}`]
+      [
+        `Chuyến ${o.code} (${route(o)}) đã huỷ.`,
+        reason,
+        o.refundAmount > 0 ? `HTX sẽ hoàn ${formatVnd(o.refundAmount)}. Vui lòng nhập số tài khoản nhận tiền tại: ${trackingUrl(o)}` : "",
+        o.forfeitAmount > 0 ? `Theo chính sách huỷ trong ${(await getSetting("booking_rules")).freeCancelHours} giờ trước giờ đón, HTX giữ lại ${formatVnd(o.forfeitAmount)} tiền cọc.` : "",
+      ]
         .filter(Boolean)
         .join("\n"),
       o.id,
@@ -252,8 +285,39 @@ export function notifyCancelled(orderId: string, driverId: string | null) {
       await sendAll([driverOf(o)], "cancelled", `Chuyến ${o.code} (${route(o)}, ${formatDateTime(o.pickupTime)}) đã huỷ. ${reason}`, o.id);
     }
     if (o.cancelledBy !== "ADMIN") {
-      await sendAll(await admins(), "cancelled", `Đơn ${o.code} đã huỷ (${o.cancelledBy === "CUSTOMER" ? "khách huỷ" : "hệ thống"}). ${reason}`, o.id);
+      await sendAll(
+        await admins(),
+        "cancelled",
+        `Đơn ${o.code} đã huỷ (${o.cancelledBy === "CUSTOMER" ? "khách huỷ" : "hệ thống"}). ${reason}${o.refundAmount > 0 ? `\nCần hoàn cho khách ${formatVnd(o.refundAmount)}.` : ""}${o.forfeitAmount > 0 ? `\nHTX giữ ${formatVnd(o.forfeitAmount)} cọc.` : ""}\n${appUrl()}/admin/don-hang/${o.id}`,
+        o.id,
+      );
     }
+  });
+}
+
+export function notifyRefunded(orderId: string) {
+  queueZalo(async () => {
+    const o = await loadOrder({ id: orderId });
+    if (!o) return;
+    await sendAll(
+      [customerOf(o)],
+      "refunded",
+      `HTX đã chuyển hoàn ${formatVnd(o.refundedAmount)} cho chuyến ${o.code}${o.refundAccount ? ` vào tài khoản ${o.refundAccount.bankName} ${o.refundAccount.accountNumber}` : ""}. Cảm ơn bạn.`,
+      o.id,
+    );
+  });
+}
+
+export function notifyRefundAccount(orderId: string) {
+  queueZalo(async () => {
+    const o = await loadOrder({ id: orderId });
+    if (!o?.refundAccount) return;
+    await sendAll(
+      await admins(),
+      "refund_account",
+      `Khách đơn ${o.code} đã gửi tài khoản nhận hoàn ${formatVnd(o.refundAmount - o.refundedAmount)}: ${o.refundAccount.bankName} ${o.refundAccount.accountNumber} (${o.refundAccount.accountName}).\n${appUrl()}/admin/don-hang/${o.id}`,
+      o.id,
+    );
   });
 }
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Ban, Flag, Loader2, Play, Undo2, UserCheck, Wallet } from "lucide-react";
+import { Ban, Flag, HandCoins, Loader2, Play, Undo2, UserCheck, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,7 +19,8 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import type { ActionResult } from "@/lib/action-result";
 import { useFormSubmit } from "@/lib/use-form-submit";
-import { adminAdvance, adminAssign, adminCancel, adminRecordPayment, adminRelease } from "./actions";
+import { formatVnd } from "@/lib/labels";
+import { adminAdvance, adminAssign, adminCancel, adminRecordPayment, adminRecordRefund, adminWithdraw } from "./actions";
 
 function useRun() {
   const [pending, start] = useTransition();
@@ -95,9 +96,10 @@ export function AssignDialog({
   );
 }
 
-export function PaymentDialog({ orderId, suggested }: { orderId: string; suggested: number }) {
+export function PaymentDialog({ orderId, suggested, refund = false }: { orderId: string; suggested: number; refund?: boolean }) {
   const [open, setOpen] = useState(false);
-  const [state, onSubmit, pending] = useFormSubmit<ActionResult>(adminRecordPayment.bind(null, orderId), (res) => {
+  const action = refund ? adminRecordRefund : adminRecordPayment;
+  const [state, onSubmit, pending] = useFormSubmit<ActionResult>(action.bind(null, orderId), (res) => {
     if (res.ok) {
       toast.success(res.message);
       setOpen(false);
@@ -106,12 +108,16 @@ export function PaymentDialog({ orderId, suggested }: { orderId: string; suggest
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger render={<Button />}>
-        <Wallet /> Xác nhận đã nhận tiền
+        {refund ? <HandCoins /> : <Wallet />} {refund ? "Ghi nhận đã hoàn tiền" : "Xác nhận đã nhận tiền"}
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Ghi nhận tiền khách chuyển</DialogTitle>
-          <DialogDescription>Kiểm tra sao kê ngân hàng có giao dịch đúng nội dung mã đơn rồi mới xác nhận.</DialogDescription>
+          <DialogTitle>{refund ? "Ghi nhận đã hoàn tiền cho khách" : "Ghi nhận tiền khách chuyển"}</DialogTitle>
+          <DialogDescription>
+            {refund
+              ? "Chuyển khoản hoàn cho khách trước, rồi ghi lại số tiền và mã giao dịch."
+              : "Kiểm tra sao kê ngân hàng có giao dịch đúng nội dung mã đơn rồi mới xác nhận."}
+          </DialogDescription>
         </DialogHeader>
         <form onSubmit={onSubmit} className="grid gap-3">
           <div className="grid grid-cols-2 gap-3">
@@ -149,20 +155,40 @@ export function PaymentDialog({ orderId, suggested }: { orderId: string; suggest
   );
 }
 
-export function ReleaseButton({ orderId }: { orderId: string }) {
+/** Tài xế không chạy được: đưa đơn lại cho tài xế khác, có thể ghi nợ phí huỷ cho tài xế. */
+export function WithdrawDialog({ orderId, paid, fee }: { orderId: string; paid: boolean; fee: number }) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [penalty, setPenalty] = useState(paid);
   const [pending, run] = useRun();
   return (
-    <Button
-      variant="outline"
-      disabled={pending}
-      onClick={() => {
-        const reason = prompt("Lý do đổi tài xế?");
-        if (reason === null) return;
-        run(() => adminRelease(orderId, reason));
-      }}
-    >
-      <Undo2 /> Đổi tài xế
-    </Button>
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger render={<Button variant="outline" />}>
+        <Undo2 /> Đổi tài xế
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Đưa đơn cho tài xế khác</DialogTitle>
+          <DialogDescription>
+            Đơn quay về chờ tài xế, giữ nguyên giá{paid ? " và tiền khách đã trả. Tài xế mới nhận là chuyến được xác nhận ngay" : ""}. Tài xế
+            khác được báo qua Zalo.
+          </DialogDescription>
+        </DialogHeader>
+        <Textarea placeholder="Lý do (vd: xe hỏng, tài xế bận)" value={reason} onChange={(e) => setReason(e.target.value)} rows={2} />
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-0.5 size-4" checked={penalty} onChange={(e) => setPenalty(e.target.checked)} />
+          <span>
+            Ghi nợ phí huỷ <b>{formatVnd(fee)}</b> cho tài xế (bằng phí HTX của chuyến)
+          </span>
+        </label>
+        <DialogFooter>
+          <Button disabled={pending} onClick={() => run(() => adminWithdraw(orderId, reason, penalty), () => setOpen(false))}>
+            {pending && <Loader2 className="animate-spin" />}
+            Đổi tài xế
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -176,9 +202,9 @@ export function AdvanceButton({ orderId, status }: { orderId: string; status: "C
   );
 }
 
-export function CancelDialog({ orderId, warning }: { orderId: string; warning: string }) {
+export function CancelDialog({ orderId, warnings }: { orderId: string; warnings: { CUSTOMER: string; ADMIN: string } }) {
   const [open, setOpen] = useState(false);
-  const [by, setBy] = useState<"CUSTOMER" | "DRIVER" | "ADMIN">("CUSTOMER");
+  const [by, setBy] = useState<"CUSTOMER" | "ADMIN">("CUSTOMER");
   const [reason, setReason] = useState("");
   const [pending, run] = useRun();
   return (
@@ -189,15 +215,14 @@ export function CancelDialog({ orderId, warning }: { orderId: string; warning: s
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Huỷ đơn</DialogTitle>
-          <DialogDescription>{warning}</DialogDescription>
+          <DialogDescription>{warnings[by]}</DialogDescription>
         </DialogHeader>
         <div className="grid gap-3">
           <div className="grid gap-1.5">
             <Label htmlFor="by">Bên huỷ</Label>
             <NativeSelect id="by" value={by} onChange={(e) => setBy(e.target.value as typeof by)}>
               <option value="CUSTOMER">Khách huỷ</option>
-              <option value="DRIVER">Tài xế huỷ</option>
-              <option value="ADMIN">HTX huỷ</option>
+              <option value="ADMIN">HTX huỷ (không sắp xếp được xe)</option>
             </NativeSelect>
           </div>
           <Textarea placeholder="Lý do" value={reason} onChange={(e) => setReason(e.target.value)} rows={2} />

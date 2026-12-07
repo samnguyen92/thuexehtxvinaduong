@@ -15,7 +15,9 @@ import { formatPhone } from "@/lib/phone";
 import { formatDateTime, timeAgo, nowMs } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { driverLogout } from "./dang-nhap/actions";
-import { AdvanceButton, ClaimButton } from "./driver-controls";
+import { AdvanceButton, ClaimButton, WithdrawButton } from "./driver-controls";
+import { LEDGER_KIND_LABELS } from "@/lib/labels";
+import { driverLedger } from "@/lib/ledger";
 import { ZaloLinkCard } from "@/components/zalo-link-card";
 import { getSetting } from "@/lib/settings";
 import { getZalo, oaChatUrl, zaloReady } from "@/lib/zalo/client";
@@ -28,7 +30,8 @@ const WITH = { originZone: true, destinationZone: true, customer: true, vehicle:
 
 export default async function DriverHome({ searchParams }: PageProps<"/tai-xe">) {
   const driver = await requireDriver();
-  const tab = (await searchParams).tab === "cua-toi" ? "mine" : "open";
+  const tabParam = (await searchParams).tab;
+  const tab = tabParam === "cua-toi" ? "mine" : tabParam === "cong-no" ? "ledger" : "open";
   await expireOverdueOrders();
 
   const [open, mine, vehicles] = await Promise.all([
@@ -69,8 +72,9 @@ export default async function DriverHome({ searchParams }: PageProps<"/tai-xe">)
       if (zaloExpiring) zaloCard = { code: "DON", oaUrl };
     }
   }
+  const ledger = await driverLedger(driver.id, 50);
   const activeMine = mine.filter((o) => ["DRIVER_ASSIGNED", "CONFIRMED", "IN_PROGRESS"].includes(o.status)).length;
-  const list = tab === "open" ? open : mine;
+  const list = tab === "open" ? open : tab === "mine" ? mine : [];
 
   return (
     <div className="min-h-svh bg-muted/40">
@@ -94,6 +98,7 @@ export default async function DriverHome({ searchParams }: PageProps<"/tai-xe">)
           {[
             { key: "open", href: "/tai-xe", label: `Đơn mới (${open.length})` },
             { key: "mine", href: "/tai-xe?tab=cua-toi", label: `Chuyến của tôi${activeMine ? ` (${activeMine})` : ""}` },
+            { key: "ledger", href: "/tai-xe?tab=cong-no", label: "Công nợ" },
           ].map((t) => (
             <Link
               key={t.key}
@@ -120,7 +125,48 @@ export default async function DriverHome({ searchParams }: PageProps<"/tai-xe">)
               Liên kết một lần, có đơn mới là Zalo báo ngay.
             </ZaloLinkCard>
           ))}
-        {list.length === 0 && (
+        {tab === "ledger" && (
+          <section className="grid gap-3 rounded-xl border bg-background p-4">
+            <div>
+              <p className="text-sm text-muted-foreground">
+                {ledger.balance > 0 ? "Bạn cần nộp cho HTX" : ledger.balance < 0 ? "HTX sẽ chuyển cho bạn" : "Không có công nợ"}
+              </p>
+              <p
+                className={cn(
+                  "font-heading text-2xl font-bold tabular-nums",
+                  ledger.balance > 0 ? "text-destructive" : ledger.balance < 0 ? "text-emerald-700" : undefined,
+                )}
+              >
+                {formatVnd(Math.abs(ledger.balance))}
+              </p>
+            </div>
+            <ul className="grid divide-y text-sm">
+              {ledger.entries.map((e) => (
+                <li key={e.id} className="flex items-start justify-between gap-3 py-2">
+                  <div className="min-w-0">
+                    <p className="font-medium">
+                      {LEDGER_KIND_LABELS[e.kind]}
+                      {e.order && <span className="font-normal text-muted-foreground"> · {e.order.code}</span>}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {formatDateTime(e.createdAt)}
+                      {e.note ? ` · ${e.note}` : ""}
+                    </p>
+                  </div>
+                  <span className={cn("shrink-0 tabular-nums", e.amount > 0 ? "text-destructive" : "text-emerald-700")}>
+                    {e.amount > 0 ? "+" : "−"}
+                    {formatVnd(Math.abs(e.amount))}
+                  </span>
+                </li>
+              ))}
+              {ledger.entries.length === 0 && <li className="py-6 text-center text-muted-foreground">Chưa có công nợ.</li>}
+            </ul>
+            <p className="text-xs text-muted-foreground">
+              Dấu + : bạn nợ thêm HTX (phí huỷ chuyến). Dấu − : HTX giữ hộ tiền chuyến hoặc bạn đã nộp tiền. Thắc mắc liên hệ admin HTX.
+            </p>
+          </section>
+        )}
+        {tab !== "ledger" && list.length === 0 && (
           <p className="rounded-xl border border-dashed bg-background p-8 text-center text-sm text-muted-foreground">
             {tab === "open" ? "Chưa có đơn mới. Trang tự cập nhật mỗi 20 giây." : "Bạn chưa có chuyến nào trong 7 ngày qua."}
           </p>
@@ -219,6 +265,9 @@ export default async function DriverHome({ searchParams }: PageProps<"/tai-xe">)
                 </div>
               )}
               {(o.status === "CONFIRMED" || o.status === "IN_PROGRESS") && <AdvanceButton orderId={o.id} status={o.status} />}
+              {(o.status === "DRIVER_ASSIGNED" || o.status === "CONFIRMED") && (
+                <WithdrawButton orderId={o.id} summary={summary} penalty={o.status === "CONFIRMED" ? o.platformFee : 0} />
+              )}
               {o.status === "CANCELLED" && o.cancelReason && (
                 <p className="text-sm text-muted-foreground">Lý do huỷ: {o.cancelReason}</p>
               )}

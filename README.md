@@ -25,7 +25,7 @@ Triển khai: xem [docs/huong-dan-trien-khai.md](docs/huong-dan-trien-khai.md).
 - [x] **GĐ 0** – Lược đồ dữ liệu, đăng nhập admin, quản lý tài xế, xe, vùng & bảng giá, cài đặt công ty / VietQR / luật đặt xe.
 - [x] **GĐ 1** – Trang đặt xe (trả giá), trang theo dõi đơn, trang tài xế nhận đơn, VietQR, admin xác nhận thanh toán, PDF hợp đồng, chia SĐT sau khi cọc.
 - [x] **GĐ 2** – Zalo OA riêng: báo đơn mới cho tài xế, thông báo cho khách và admin, nhắc tăng giá, nhắc chuyến ([hướng dẫn](docs/huong-dan-zalo-oa.md)).
-- [ ] **GĐ 3** – Luật huỷ 24 giờ, hoàn cọc, công nợ tài xế, đưa đơn lại cho tài xế khác.
+- [x] **GĐ 3** – Luật huỷ 24 giờ, hoàn cọc, công nợ tài xế, đưa đơn lại cho tài xế khác (xem [Huỷ đơn, hoàn tiền, công nợ](#huỷ-đơn-hoàn-tiền-công-nợ)).
 - [ ] **GĐ 4** – Sepay tự xác nhận chuyển khoản, chuyến xe rỗng giá rẻ, AI đặt xe qua Zalo.
 
 ## Các trang
@@ -35,9 +35,25 @@ Triển khai: xem [docs/huong-dan-trien-khai.md](docs/huong-dan-trien-khai.md).
 | `/` | Khách đặt xe, trả giá |
 | `/don/[mã]?t=...` | Khách theo dõi đơn, chọn cọc/thanh toán toàn bộ, quét VietQR, tải hợp đồng |
 | `/tra-cuu` | Khách tìm lại đơn bằng mã + SĐT |
-| `/tai-xe` | Tài xế đăng nhập (SĐT + mã 6 số), nhận đơn, bắt đầu/hoàn thành chuyến |
-| `/admin` | Admin điều phối, gán tài xế, xác nhận tiền, huỷ đơn |
+| `/tai-xe` | Tài xế đăng nhập (SĐT + mã 6 số), nhận đơn, bỏ chuyến, bắt đầu/hoàn thành chuyến, xem công nợ |
+| `/admin` | Admin điều phối, gán tài xế, xác nhận tiền, huỷ đơn, ghi hoàn tiền |
+| `/admin/tai-xe/[id]` | Công nợ từng tài xế: số dư, ghi nộp/chuyển tiền, phí huỷ, điều chỉnh |
 | `/admin/zalo` | Kết nối Zalo OA, liên kết Zalo admin, nhật ký tin đã gửi |
+
+## Huỷ đơn, hoàn tiền, công nợ
+
+| Trường hợp | Tiền của khách |
+|---|---|
+| Khách huỷ khi còn ≥ 24 giờ (sửa ở Cài đặt → Luật đặt xe), hoặc chưa có tài xế | Hoàn toàn bộ |
+| Khách huỷ khi đã có tài xế, còn dưới 24 giờ | HTX giữ khoản cọc (= phí HTX), hoàn phần trả thêm |
+| HTX huỷ, hoặc quá giờ đón chưa có tài xế | Hoàn toàn bộ |
+| Tài xế bỏ chuyến (tự bỏ hoặc admin gỡ) | Đơn mở lại cho tài xế khác, giữ nguyên giá và tiền khách đã trả. Tài xế bị ghi phí huỷ = phí HTX (tự động nếu đã xác nhận chuyến; admin chọn khi gỡ) |
+
+Hoàn tiền làm tay: khách nhập tài khoản ở trang theo dõi đơn, admin mở tab **Cần hoàn tiền**, quét VietQR
+chuyển khoản rồi bấm **Ghi nhận đã hoàn tiền** (khách nhận tin Zalo).
+
+Công nợ tài xế: số dương là tài xế nợ HTX (phí huỷ), số âm là HTX đang giữ tiền chuyến của tài xế (khách
+thanh toán toàn bộ cho HTX). Admin ghi mỗi lần hai bên chuyển tiền ở `/admin/tai-xe/[id]`.
 
 ## Tác vụ định kỳ
 

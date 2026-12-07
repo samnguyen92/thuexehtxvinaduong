@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { asc, sql } from "drizzle-orm";
 import { Pencil, Plus } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
@@ -76,7 +77,9 @@ export default async function DriversPage() {
             {drivers.map((d) => (
               <TableRow key={d.id}>
                 <TableCell>
-                  <p className="font-medium">{d.fullName}</p>
+                  <Link href={`/admin/tai-xe/${d.id}`} className="font-medium text-primary hover:underline">
+                    {d.fullName}
+                  </Link>
                   {d.licenseNumber && <p className="text-xs text-muted-foreground">GPLX {d.licenseNumber}</p>}
                 </TableCell>
                 <TableCell className="tabular-nums">{formatPhone(d.phone)}</TableCell>
@@ -88,6 +91,7 @@ export default async function DriversPage() {
                   )}
                 </TableCell>
                 <TableCell className="text-right tabular-nums">
+                  <Link href={`/admin/tai-xe/${d.id}`} className="hover:underline">
                   {d.balance === 0 ? (
                     <span className="text-muted-foreground">0đ</span>
                   ) : d.balance > 0 ? (
@@ -99,6 +103,7 @@ export default async function DriversPage() {
                       −{formatVnd(-d.balance)}
                     </span>
                   )}
+                  </Link>
                 </TableCell>
                 <TableCell>
                   {d.status === "ACTIVE" ? (

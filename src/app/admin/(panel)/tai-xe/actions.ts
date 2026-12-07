@@ -64,3 +64,41 @@ export async function saveDriver(_prev: ActionResult | undefined, fd: FormData):
   revalidatePath("/admin/tai-xe");
   return { ok: true, message: id ? "Đã lưu tài xế" : "Đã thêm tài xế" };
 }
+
+const LEDGER_ACTIONS = {
+  DRIVER_PAID: { kind: "SETTLEMENT", sign: -1 },
+  HTX_PAID: { kind: "SETTLEMENT", sign: 1 },
+  PENALTY: { kind: "PENALTY", sign: 1 },
+  ADJUST_UP: { kind: "ADJUST", sign: 1 },
+  ADJUST_DOWN: { kind: "ADJUST", sign: -1 },
+} as const;
+
+/** Ghi một dòng công nợ tay (tài xế nộp tiền, HTX chuyển tiền, điều chỉnh). */
+export async function addLedgerEntry(driverId: string, _prev: ActionResult | undefined, fd: FormData): Promise<ActionResult> {
+  const admin = await requireAdmin();
+  const parsed = z
+    .object({
+      type: z.enum(Object.keys(LEDGER_ACTIONS) as [keyof typeof LEDGER_ACTIONS], "Chọn loại"),
+      amount: z.coerce.number().int().positive("Số tiền phải lớn hơn 0"),
+      note: z.string().trim().max(300),
+    })
+    .safeParse({
+      type: fd.get("type"),
+      amount: String(fd.get("amount") ?? "").replace(/\D/g, ""),
+      note: String(fd.get("note") ?? ""),
+    });
+  if (!parsed.success) return { ok: false, error: firstIssue(parsed.error) };
+  const { type, amount, note } = parsed.data;
+  if (type.startsWith("ADJUST") && !note) return { ok: false, error: "Ghi rõ lý do điều chỉnh" };
+  const a = LEDGER_ACTIONS[type];
+  await db.insert(schema.driverLedger).values({
+    driverId: z.uuid().parse(driverId),
+    kind: a.kind,
+    amount: a.sign * amount,
+    note: note || null,
+    createdBy: admin.id,
+  });
+  revalidatePath(`/admin/tai-xe/${driverId}`);
+  revalidatePath("/admin/tai-xe");
+  return { ok: true, message: "Đã ghi công nợ" };
+}

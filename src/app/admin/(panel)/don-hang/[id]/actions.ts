@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { type ActionResult, firstIssue } from "@/lib/action-result";
 import { requireAdmin } from "@/lib/auth";
-import { advanceTrip, cancelOrder, claimOrder, recordPayment, releaseDriver } from "@/lib/orders";
+import { formatVnd } from "@/lib/labels";
+import { advanceTrip, cancelOrder, claimOrder, recordPayment, recordRefund, withdrawDriver } from "@/lib/orders";
 
 function done(id: string, message: string): ActionResult {
   revalidatePath(`/admin/don-hang/${id}`);
@@ -50,17 +51,37 @@ export async function adminRecordPayment(orderId: string, _prev: ActionResult | 
   return done(orderId, res.confirmed ? "Đã ghi nhận tiền. Đơn đã xác nhận, hai bên thấy SĐT và hợp đồng." : "Đã ghi nhận tiền");
 }
 
-export async function adminRelease(orderId: string, reason: string): Promise<ActionResult> {
+export async function adminWithdraw(orderId: string, reason: string, penalty: boolean): Promise<ActionResult> {
   const admin = await requireAdmin();
-  const res = await releaseDriver(z.uuid().parse(orderId), admin.id, reason.trim() || "Admin đổi tài xế");
-  return res.ok ? done(orderId, "Đã trả đơn về chờ tài xế") : res;
+  const res = await withdrawDriver(
+    z.uuid().parse(orderId),
+    { type: "ADMIN", id: admin.id },
+    z.string().trim().max(300).parse(reason) || "Tài xế không chạy được",
+    z.boolean().parse(penalty),
+  );
+  if (!res.ok) return res;
+  return done(orderId, `Đơn đã mở lại cho tài xế khác${res.penalty ? `, ghi nợ phí huỷ ${formatVnd(res.penalty)}` : ""}`);
 }
 
-export async function adminCancel(orderId: string, by: "CUSTOMER" | "DRIVER" | "ADMIN", reason: string): Promise<ActionResult> {
+export async function adminCancel(orderId: string, by: "CUSTOMER" | "ADMIN", reason: string): Promise<ActionResult> {
   const admin = await requireAdmin();
-  const res = await cancelOrder(z.uuid().parse(orderId), z.enum(["CUSTOMER", "DRIVER", "ADMIN"]).parse(by), admin.id, reason.trim() || "Admin huỷ");
+  const res = await cancelOrder(z.uuid().parse(orderId), z.enum(["CUSTOMER", "ADMIN"]).parse(by), admin.id, reason.trim() || "Admin huỷ");
   if (!res.ok) return res;
-  return done(orderId, res.refundable ? "Đã huỷ. Cần hoàn tiền cho khách." : "Đã huỷ đơn");
+  return done(orderId, res.refund > 0 ? `Đã huỷ. Cần hoàn ${formatVnd(res.refund)} cho khách.` : "Đã huỷ đơn");
+}
+
+export async function adminRecordRefund(orderId: string, _prev: ActionResult | undefined, fd: FormData): Promise<ActionResult> {
+  const admin = await requireAdmin();
+  const parsed = PaymentSchema.safeParse({
+    amount: String(fd.get("amount") ?? "").replace(/\D/g, ""),
+    method: fd.get("method"),
+    reference: fd.get("reference") ?? "",
+    note: fd.get("note") ?? "",
+  });
+  if (!parsed.success) return { ok: false, error: firstIssue(parsed.error) };
+  const res = await recordRefund(z.uuid().parse(orderId), parsed.data, admin.id);
+  if (!res.ok) return res;
+  return done(orderId, res.done ? "Đã hoàn đủ tiền cho khách" : "Đã ghi nhận một phần tiền hoàn");
 }
 
 export async function adminAdvance(orderId: string): Promise<ActionResult> {

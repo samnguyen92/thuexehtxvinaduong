@@ -29,9 +29,9 @@ export const PAYMENT_MODE_LABELS: Record<PaymentMode, string> = {
 };
 
 export const LEDGER_KIND_LABELS: Record<LedgerKind, string> = {
-  PENALTY: "Phạt huỷ chuyến",
+  PENALTY: "Phí huỷ chuyến",
   FEE: "Phí nền tảng",
-  PAYOUT: "HTX trả tài xế",
+  PAYOUT: "Tiền chuyến HTX giữ hộ",
   SETTLEMENT: "Thanh toán công nợ",
   ADJUST: "Điều chỉnh",
 };

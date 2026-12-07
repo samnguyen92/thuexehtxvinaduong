@@ -110,9 +110,14 @@ function ContractDoc({
         <Line label="Còn lại" value={remaining > 0 ? `${formatVnd(remaining)} – Bên B trả trực tiếp cho lái xe khi kết thúc chuyến` : "Không"} />
 
         <Text style={s.h}>Điều 4. Huỷ chuyến</Text>
-        <Text style={s.bullet}>– Bên B huỷ trước giờ đón từ {rules.freeCancelHours} giờ trở lên: Bên A hoàn lại số tiền đã thanh toán.</Text>
-        <Text style={s.bullet}>– Bên B huỷ trong vòng {rules.freeCancelHours} giờ trước giờ đón: không hoàn số tiền đã thanh toán.</Text>
-        <Text style={s.bullet}>– Bên A huỷ hoặc không bố trí được xe: hoàn toàn bộ số tiền đã thanh toán, hoặc bố trí xe khác nếu Bên B đồng ý.</Text>
+        <Text style={s.bullet}>– Bên B huỷ trước giờ đón từ {rules.freeCancelHours} giờ trở lên: Bên A hoàn lại toàn bộ số tiền đã thanh toán.</Text>
+        <Text style={s.bullet}>
+          – Bên B huỷ trong vòng {rules.freeCancelHours} giờ trước giờ đón: Bên A giữ khoản cọc bằng {order.feePercent}% giá cước ({formatVnd(order.platformFee)}), hoàn phần Bên B đã trả vượt khoản này.
+        </Text>
+        <Text style={s.bullet}>
+          – Lái xe không thực hiện được chuyến: Bên A bố trí xe và lái xe khác, giữ nguyên giá cước; nếu Bên B không đồng ý thì Bên A hoàn toàn bộ số tiền đã thanh toán.
+        </Text>
+        <Text style={s.bullet}>– Bên A huỷ hoặc không bố trí được xe: hoàn toàn bộ số tiền đã thanh toán.</Text>
 
         <Text style={s.h}>Điều 5. Trách nhiệm các bên</Text>
         <Text style={s.bullet}>– Bên A bố trí xe và lái xe đúng thông tin tại Điều 1, đón đúng giờ, chạy đúng hành trình, bảo đảm an toàn cho hành khách và hành lý.</Text>

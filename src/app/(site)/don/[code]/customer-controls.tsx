@@ -17,7 +17,11 @@ import { Textarea } from "@/components/ui/textarea";
 import type { ActionResult } from "@/lib/action-result";
 import { formatVnd } from "@/lib/labels";
 import { cn } from "@/lib/utils";
-import { customerCancel, customerChoosePayment, customerRaisePrice } from "./actions";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
+import type { RefundAccount } from "@/db/schema";
+import { BANKS } from "@/lib/banks";
+import { customerCancel, customerChoosePayment, customerRaisePrice, customerRefundAccount } from "./actions";
 
 function useAction() {
   const [pending, start] = useTransition();
@@ -141,5 +145,47 @@ export function CancelOrder({ code, token, warning }: { code: string; token: str
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Khách nhập tài khoản nhận tiền hoàn. */
+export function RefundAccountForm({ code, token, current }: { code: string; token: string; current: RefundAccount | null }) {
+  const [editing, setEditing] = useState(!current);
+  const [pending, run] = useAction();
+  if (!editing) {
+    return (
+      <Button variant="outline" size="sm" className="justify-self-start" onClick={() => setEditing(true)}>
+        Đổi tài khoản nhận tiền
+      </Button>
+    );
+  }
+  return (
+    <form
+      className="grid gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const fd = new FormData(e.currentTarget);
+        run(async () => {
+          const res = await customerRefundAccount(code, token, fd);
+          if (res.ok) setEditing(false);
+          return res;
+        });
+      }}
+    >
+      <NativeSelect name="bankBin" defaultValue={current?.bankBin ?? ""} required className="h-10 bg-background">
+        <option value="">Chọn ngân hàng</option>
+        {BANKS.map((b) => (
+          <option key={b.bin} value={b.bin}>
+            {b.name}
+          </option>
+        ))}
+      </NativeSelect>
+      <Input name="accountNumber" inputMode="numeric" placeholder="Số tài khoản" defaultValue={current?.accountNumber} required className="h-10 bg-background" />
+      <Input name="accountName" placeholder="Tên chủ tài khoản" defaultValue={current?.accountName} required className="h-10 bg-background uppercase" />
+      <Button type="submit" disabled={pending} className="justify-self-start">
+        {pending && <Loader2 className="animate-spin" />}
+        Gửi tài khoản nhận tiền
+      </Button>
+    </form>
   );
 }

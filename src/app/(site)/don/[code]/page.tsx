@@ -30,7 +30,8 @@ import { transferContent, vietQrImageUrl } from "@/lib/vietqr";
 import { getZalo, oaChatUrl, zaloReady } from "@/lib/zalo/client";
 import { ensureLinkCode } from "@/lib/zalo/link";
 import { ZaloLinkCard } from "@/components/zalo-link-card";
-import { CancelOrder, PaymentChoice, RaisePrice } from "./customer-controls";
+import { cancelSettlement } from "@/lib/cancel-policy";
+import { CancelOrder, PaymentChoice, RaisePrice, RefundAccountForm } from "./customer-controls";
 
 export const metadata: Metadata = { title: "Đơn đặt xe", robots: { index: false, follow: false } };
 
@@ -58,18 +59,19 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/do
   const s = order.status;
   const live = s === "PENDING_DRIVER" || s === "DRIVER_ASSIGNED";
   const waitingMinutes = (nowMs() - order.createdAt.getTime()) / 60_000;
-  const hoursToPickup = (order.pickupTime.getTime() - nowMs()) / 3600_000;
   const content = transferContent(order.code);
   const unpaid = order.amountDue - order.amountPaid;
   const qr = s === "DRIVER_ASSIGNED" && unpaid > 0 ? vietQrImageUrl(bank, unpaid, content) : null;
   const deposit = priceBreakdown(order.totalPrice, order.feePercent, "DEPOSIT").amountDue;
   const payDriver = order.totalPrice - order.amountPaid;
+  const settle = cancelSettlement(order, "CUSTOMER", rules.freeCancelHours, nowMs());
   const cancelWarning =
     order.amountPaid > 0
-      ? hoursToPickup >= rules.freeCancelHours
-        ? `Bạn huỷ trước giờ đón hơn ${rules.freeCancelHours} giờ nên được hoàn ${formatVnd(order.amountPaid)}. HTX sẽ liên hệ để hoàn tiền.`
-        : `Huỷ trong vòng ${rules.freeCancelHours} giờ trước giờ đón sẽ không được hoàn ${formatVnd(order.amountPaid)} đã chuyển.`
+      ? settle.forfeit > 0
+        ? `Còn dưới ${rules.freeCancelHours} giờ tới giờ đón: HTX giữ ${formatVnd(settle.forfeit)} tiền cọc${settle.refund > 0 ? `, hoàn lại ${formatVnd(settle.refund)}` : ""}.`
+        : `Bạn được hoàn toàn bộ ${formatVnd(settle.refund)} đã chuyển.`
       : undefined;
+  const refundLeft = order.refundAmount - order.refundedAmount;
   const contractUrl = `/don/${order.code}/hop-dong?t=${token}`;
 
   return (
@@ -143,13 +145,15 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/do
           <div className="flex gap-3">
             <Loader2 className="mt-0.5 size-5 shrink-0 animate-spin text-primary" />
             <div>
-              <p className="font-medium">Đang tìm tài xế HTX</p>
+              <p className="font-medium">{order.amountPaid > 0 ? "Đang tìm tài xế khác" : "Đang tìm tài xế HTX"}</p>
               <p className="text-sm text-muted-foreground">
-                Đơn đã gửi tới tài xế HTX. Khi có người nhận, trang này hiện thông tin xe và mã thanh toán.
+                {order.amountPaid > 0
+                  ? `Tài xế trước không chạy được chuyến này. Giá và ${formatVnd(order.amountPaid)} bạn đã trả giữ nguyên; có tài xế mới là chuyến được xác nhận ngay. Nếu không muốn chờ, bạn có thể huỷ và được hoàn toàn bộ.`
+                  : "Đơn đã gửi tới tài xế HTX. Khi có người nhận, trang này hiện thông tin xe và mã thanh toán."}
               </p>
             </div>
           </div>
-          {(waitingMinutes >= rules.noDriverRemindMinutes || order.totalPrice < order.referencePrice) && (
+          {order.amountPaid === 0 && (waitingMinutes >= rules.noDriverRemindMinutes || order.totalPrice < order.referencePrice) && (
             <div className="rounded-lg bg-muted p-3">
               {waitingMinutes >= rules.noDriverRemindMinutes && (
                 <p className="mb-2 text-sm text-muted-foreground">
@@ -292,6 +296,36 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/do
             <XCircle className="size-5 text-destructive" /> Đơn đã huỷ
           </p>
           {order.cancelReason && <p className="mt-1 text-sm text-muted-foreground">Lý do: {order.cancelReason}</p>}
+          {order.amountPaid > 0 && (
+            <div className="mt-3 grid gap-3 rounded-lg bg-muted p-3 text-sm">
+              {order.forfeitAmount > 0 && (
+                <p>
+                  Huỷ trong vòng {rules.freeCancelHours} giờ trước giờ đón: HTX giữ <b>{formatVnd(order.forfeitAmount)}</b> tiền cọc theo{" "}
+                  <Link href="/chinh-sach" className="underline">
+                    chính sách huỷ
+                  </Link>
+                  .
+                </p>
+              )}
+              {order.refundAmount > 0 &&
+                (refundLeft <= 0 ? (
+                  <p className="flex items-center gap-2 font-medium text-emerald-700">
+                    <CircleCheck className="size-4" /> HTX đã hoàn {formatVnd(order.refundedAmount)}
+                    {order.refundedAt ? ` lúc ${formatDateTime(order.refundedAt)}` : ""}.
+                  </p>
+                ) : (
+                  <>
+                    <p>
+                      HTX sẽ hoàn cho bạn <b>{formatVnd(refundLeft)}</b>
+                      {order.refundAccount
+                        ? ` vào tài khoản ${order.refundAccount.bankName} ${order.refundAccount.accountNumber}.`
+                        : ". Vui lòng nhập tài khoản nhận tiền:"}
+                    </p>
+                    <RefundAccountForm code={order.code} token={token} current={order.refundAccount} />
+                  </>
+                ))}
+            </div>
+          )}
           <Button className="mt-3" render={<Link href="/#dat-xe" />} nativeButton={false}>
             Đặt chuyến mới
           </Button>

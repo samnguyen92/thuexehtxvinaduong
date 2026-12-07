@@ -29,9 +29,18 @@ export default async function PolicyPage() {
 
         <h2>Huỷ chuyến</h2>
         <ul>
-          <li>Khách huỷ trước giờ đón từ {rules.freeCancelHours} giờ trở lên: được hoàn tiền đã chuyển.</li>
-          <li>Khách huỷ trong vòng {rules.freeCancelHours} giờ trước giờ đón: không hoàn tiền cọc.</li>
-          <li>Tài xế huỷ chuyến: bạn được hoàn toàn bộ tiền đã chuyển, hoặc HTX sắp xếp tài xế khác nếu bạn đồng ý.</li>
+          <li>Huỷ khi chưa thanh toán: không mất phí.</li>
+          <li>Huỷ trước giờ đón từ {rules.freeCancelHours} giờ trở lên: được hoàn toàn bộ tiền đã chuyển.</li>
+          <li>
+            Huỷ trong vòng {rules.freeCancelHours} giờ trước giờ đón: HTX giữ khoản cọc ({rules.feePercent}% giá chuyến) để bù cho tài xế
+            đã giữ lịch. Nếu bạn đã thanh toán toàn bộ, phần còn lại được hoàn.
+          </li>
+          <li>
+            Tài xế không chạy được chuyến: HTX tìm tài xế khác, giữ nguyên giá và số tiền bạn đã trả. Nếu bạn không muốn chờ, bạn
+            huỷ và được hoàn toàn bộ.
+          </li>
+          <li>HTX huỷ hoặc không có tài xế nhận trước giờ đón: hoàn toàn bộ tiền đã chuyển.</li>
+          <li>Tiền hoàn được chuyển khoản vào tài khoản bạn nhập trên trang theo dõi đơn.</li>
         </ul>
 
         <h2>Thông tin cá nhân</h2>
