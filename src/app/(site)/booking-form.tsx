@@ -14,7 +14,7 @@ import type { VehicleType } from "@/db/schema";
 import { VEHICLE_LABELS, VEHICLE_SEATS, VEHICLE_TYPES, formatVnd } from "@/lib/labels";
 import { minOfferPrice } from "@/lib/pricing";
 import type { BookingRoute, BookingZone } from "@/lib/site";
-import { formatDuration, toVnLocal } from "@/lib/time";
+import { formatDateTime, formatDuration, parseVnLocal } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { bookTrip } from "./actions";
 
@@ -51,9 +51,8 @@ export function BookingForm({
   const [vehicle, setVehicle] = useState<VehicleType>("7_SEAT");
   const [pickupTime, setPickupTime] = useState("");
   const [offer, setOffer] = useState<number | null>(null);
+  const [timeError, setTimeError] = useState("");
 
-  // Giờ đón sớm nhất cho ô chọn ngày giờ (tính một lần khi mở trang).
-  const [minPickup] = useState(() => toVnLocal(new Date(Date.now() + minLeadHours * 3600_000)));
 
   const destinations = useMemo(() => {
     const ids = new Set(routes.filter((r) => r.originZoneId === origin).map((r) => r.destinationZoneId));
@@ -76,6 +75,23 @@ export function BookingForm({
   }
 
   const step1Ready = Boolean(route && pickupTime);
+
+  // Kiểm tra giờ đón trước khi sang bước 2. Không dùng thuộc tính `min` của ô ngày giờ:
+  // bước 1 bị ẩn khi gửi, trình duyệt chặn gửi mà không báo gì nếu giờ sớm hơn `min`.
+  function goToStep2() {
+    const at = parseVnLocal(pickupTime);
+    if (!at) {
+      setTimeError("Chọn ngày giờ đón");
+      return;
+    }
+    const earliest = new Date(Date.now() + minLeadHours * 3600_000);
+    if (at < earliest) {
+      setTimeError(`Cần đặt trước ít nhất ${minLeadHours} giờ: chọn giờ đón từ ${formatDateTime(earliest)} trở đi.`);
+      return;
+    }
+    setTimeError("");
+    setStep(2);
+  }
 
   return (
     <form action={action} className="grid gap-5">
@@ -132,12 +148,21 @@ export function BookingForm({
           <Input
             id="pickupTime"
             type="datetime-local"
-            min={minPickup}
             value={pickupTime}
-            onChange={(e) => setPickupTime(e.target.value)}
+            onChange={(e) => {
+              setPickupTime(e.target.value);
+              setTimeError("");
+            }}
+            aria-invalid={timeError ? true : undefined}
             className="h-11 text-base"
           />
-          <p className="text-xs text-muted-foreground">Đặt trước ít nhất {minLeadHours} giờ.</p>
+          {timeError ? (
+            <p role="alert" className="text-xs text-destructive">
+              {timeError}
+            </p>
+          ) : (
+            <p className="text-xs text-muted-foreground">Đặt trước ít nhất {minLeadHours} giờ.</p>
+          )}
         </div>
 
         <fieldset className="grid gap-1.5">
@@ -231,7 +256,7 @@ export function BookingForm({
           </div>
         )}
 
-        <Button type="button" size="lg" className="h-12 text-base" disabled={!step1Ready} onClick={() => setStep(2)}>
+        <Button type="button" size="lg" className="h-12 text-base" disabled={!step1Ready} onClick={goToStep2}>
           {destination ? (pickupTime ? "Tiếp tục" : "Chọn ngày giờ đón") : "Chọn điểm đến"}
         </Button>
       </div>
