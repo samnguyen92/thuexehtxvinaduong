@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { db, schema } from "@/db";
-import { createSession, deleteSession } from "@/lib/session";
+import { createAdminSession, deleteSession } from "@/lib/session";
 
 // Hash giả để vẫn tốn thời gian so sánh khi email không tồn tại.
 const DUMMY_HASH = bcrypt.hashSync("not-a-real-password", 10);
@@ -28,11 +28,11 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
   if (!user.active) return { error: "Tài khoản đã bị khoá", email };
 
   await db.update(schema.users).set({ lastLoginAt: new Date() }).where(eq(schema.users.id, user.id));
-  await createSession(user.id);
+  await createAdminSession(user.id);
   redirect("/admin");
 }
 
 export async function logout() {
-  await deleteSession();
+  await deleteSession("admin");
   redirect("/admin/login");
 }

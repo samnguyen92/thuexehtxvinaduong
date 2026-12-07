@@ -1,0 +1,432 @@
+import "server-only";
+import { randomBytes } from "node:crypto";
+import { and, eq, gte, inArray, isNotNull, like, lt, ne, sql } from "drizzle-orm";
+import { db, schema } from "@/db";
+import type { OrderStatus, PaymentMode, VehicleType } from "@/db/schema";
+import { VEHICLE_SEATS } from "./labels";
+import { minOfferPrice, priceBreakdown } from "./pricing";
+import { getSetting } from "./settings";
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+type Actor = (typeof schema.actorType.enumValues)[number];
+export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
+
+/** Đơn còn hiệu lực, đang giữ tài xế/xe. */
+export const ACTIVE_STATUSES: OrderStatus[] = ["DRIVER_ASSIGNED", "CONFIRMED", "IN_PROGRESS"];
+
+async function logEvent(
+  tx: Tx | typeof db,
+  e: {
+    orderId: string;
+    type: string;
+    actor: Actor;
+    actorId?: string | null;
+    fromStatus?: OrderStatus | null;
+    toStatus?: OrderStatus | null;
+    data?: Record<string, unknown>;
+  },
+) {
+  await tx.insert(schema.orderEvents).values(e);
+}
+
+/** Mã đơn TX + yymmdd (giờ VN) + số thứ tự trong ngày, vd TX261208001. */
+async function nextOrderCode(tx: Tx) {
+  const vn = new Date(Date.now() + 7 * 3600_000).toISOString();
+  const prefix = `TX${vn.slice(2, 4)}${vn.slice(5, 7)}${vn.slice(8, 10)}`;
+  // Khoá theo ngày để hai đơn cùng lúc không lấy trùng số.
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${prefix}))`);
+  const [row] = await tx
+    .select({ max: sql<string | null>`max(${schema.orders.code})` })
+    .from(schema.orders)
+    .where(like(schema.orders.code, `${prefix}%`));
+  const seq = row?.max ? Number(row.max.slice(prefix.length)) + 1 : 1;
+  return `${prefix}${String(seq).padStart(3, "0")}`;
+}
+
+export type NewOrderInput = {
+  originZoneId: string;
+  destinationZoneId: string;
+  vehicleType: VehicleType;
+  pickupTime: Date;
+  offeredPrice: number;
+  fullName: string;
+  phone: string;
+  pickupAddress: string;
+  dropoffAddress: string;
+  passengerCount: number;
+  note: string | null;
+  source: "WEB" | "ZALO" | "ADMIN";
+  ipHash: string | null;
+};
+
+export async function createOrder(input: NewOrderInput): Promise<Result<{ code: string; token: string }>> {
+  const rules = await getSetting("booking_rules");
+  const route = await db.query.routePrices.findFirst({
+    where: and(
+      eq(schema.routePrices.originZoneId, input.originZoneId),
+      eq(schema.routePrices.destinationZoneId, input.destinationZoneId),
+      eq(schema.routePrices.vehicleType, input.vehicleType),
+      eq(schema.routePrices.active, true),
+    ),
+  });
+  if (!route) return { ok: false, error: "Tuyến hoặc hạng xe này hiện chưa nhận đặt" };
+
+  const min = minOfferPrice(route.basePrice, rules.maxDiscount);
+  if (input.offeredPrice < min) return { ok: false, error: `Giá đề xuất thấp nhất là ${min.toLocaleString("vi-VN")}đ` };
+  if (input.offeredPrice > route.basePrice * 2) return { ok: false, error: "Giá đề xuất quá cao, vui lòng kiểm tra lại" };
+
+  const now = Date.now();
+  if (input.pickupTime.getTime() < now + rules.minLeadHours * 3600_000) {
+    return { ok: false, error: `Vui lòng đặt trước giờ đón ít nhất ${rules.minLeadHours} giờ` };
+  }
+  if (input.pickupTime.getTime() > now + 90 * 86400_000) {
+    return { ok: false, error: "Chỉ nhận đặt trước tối đa 90 ngày" };
+  }
+  if (input.passengerCount < 1 || input.passengerCount > VEHICLE_SEATS[input.vehicleType]) {
+    return { ok: false, error: "Số khách vượt quá số chỗ của xe" };
+  }
+
+  // Chống spam: tối đa 3 đơn đang mở mỗi SĐT, 5 đơn mỗi giờ mỗi IP.
+  const openByPhone = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(schema.orders)
+    .innerJoin(schema.customers, eq(schema.customers.id, schema.orders.customerId))
+    .where(
+      and(
+        eq(schema.customers.phone, input.phone),
+        inArray(schema.orders.status, ["PENDING_DRIVER", "DRIVER_ASSIGNED"]),
+      ),
+    );
+  if ((openByPhone[0]?.n ?? 0) >= 3) {
+    return { ok: false, error: "Số điện thoại này đang có 3 đơn chờ xử lý. Vui lòng liên hệ hotline nếu cần đặt thêm." };
+  }
+  if (input.ipHash) {
+    const [recent] = await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(schema.orders)
+      .where(and(eq(schema.orders.ipHash, input.ipHash), gte(schema.orders.createdAt, new Date(now - 3600_000))));
+    if ((recent?.n ?? 0) >= 5) return { ok: false, error: "Bạn đặt quá nhiều đơn trong thời gian ngắn, vui lòng thử lại sau" };
+  }
+
+  const token = randomBytes(16).toString("base64url");
+  const money = priceBreakdown(input.offeredPrice, rules.feePercent, "DEPOSIT");
+
+  const code = await db.transaction(async (tx) => {
+    const [customer] = await tx
+      .insert(schema.customers)
+      .values({ fullName: input.fullName, phone: input.phone })
+      .onConflictDoUpdate({ target: schema.customers.phone, set: { fullName: input.fullName } })
+      .returning({ id: schema.customers.id });
+    const code = await nextOrderCode(tx);
+    const [order] = await tx
+      .insert(schema.orders)
+      .values({
+        code,
+        trackingToken: token,
+        source: input.source,
+        customerId: customer.id,
+        originZoneId: input.originZoneId,
+        destinationZoneId: input.destinationZoneId,
+        pickupAddress: input.pickupAddress,
+        dropoffAddress: input.dropoffAddress,
+        pickupTime: input.pickupTime,
+        vehicleType: input.vehicleType,
+        passengerCount: input.passengerCount,
+        note: input.note,
+        referencePrice: route.basePrice,
+        totalPrice: input.offeredPrice,
+        feePercent: rules.feePercent,
+        paymentMode: "DEPOSIT",
+        ...money,
+        ipHash: input.ipHash,
+      })
+      .returning({ id: schema.orders.id });
+    await logEvent(tx, {
+      orderId: order.id,
+      type: "created",
+      actor: input.source === "ADMIN" ? "ADMIN" : "CUSTOMER",
+      toStatus: "PENDING_DRIVER",
+      data: { referencePrice: route.basePrice, offeredPrice: input.offeredPrice },
+    });
+    return code;
+  });
+  return { ok: true, code, token };
+}
+
+/** Khách tăng giá khi chờ lâu chưa có tài xế. */
+export async function raisePrice(orderId: string, newPrice: number): Promise<Result> {
+  const order = await db.query.orders.findFirst({ where: eq(schema.orders.id, orderId) });
+  if (!order || order.status !== "PENDING_DRIVER") return { ok: false, error: "Đơn không còn ở trạng thái chờ tài xế" };
+  if (newPrice <= order.totalPrice) return { ok: false, error: "Giá mới phải cao hơn giá hiện tại" };
+  if (newPrice > order.referencePrice * 2) return { ok: false, error: "Giá mới quá cao" };
+  const money = priceBreakdown(newPrice, order.feePercent, order.paymentMode);
+  const [updated] = await db
+    .update(schema.orders)
+    .set({ totalPrice: newPrice, ...money, remindedAt: null })
+    .where(and(eq(schema.orders.id, orderId), eq(schema.orders.status, "PENDING_DRIVER")))
+    .returning({ id: schema.orders.id });
+  if (!updated) return { ok: false, error: "Đơn vừa có tài xế nhận, không đổi giá được" };
+  await logEvent(db, { orderId, type: "price_raised", actor: "CUSTOMER", data: { from: order.totalPrice, to: newPrice } });
+  return { ok: true };
+}
+
+/**
+ * Tài xế (hoặc admin) nhận đơn. Cập nhật nguyên tử: chỉ một người nhận được khi bấm cùng lúc.
+ */
+export async function claimOrder(
+  orderId: string,
+  driverId: string,
+  vehicleId: string,
+  actor: { type: "DRIVER" | "ADMIN"; id: string },
+): Promise<Result> {
+  const [order, driver, vehicle, rules] = await Promise.all([
+    db.query.orders.findFirst({ where: eq(schema.orders.id, orderId) }),
+    db.query.drivers.findFirst({ where: eq(schema.drivers.id, driverId) }),
+    db.query.vehicles.findFirst({ where: eq(schema.vehicles.id, vehicleId) }),
+    getSetting("booking_rules"),
+  ]);
+  if (!order) return { ok: false, error: "Không tìm thấy đơn" };
+  if (!driver || driver.status !== "ACTIVE") return { ok: false, error: "Tài xế đang bị khoá" };
+  if (!vehicle || vehicle.status !== "ACTIVE") return { ok: false, error: "Xe không còn hoạt động" };
+  if (vehicle.vehicleType !== order.vehicleType) return { ok: false, error: "Xe không đúng hạng khách đặt" };
+  if (order.status !== "PENDING_DRIVER") return { ok: false, error: "Đơn đã có tài xế khác nhận" };
+
+  // Xe/tài xế không được kẹt hai chuyến sát giờ nhau (±6 giờ).
+  const window = 6 * 3600_000;
+  const clash = await db.query.orders.findFirst({
+    where: and(
+      inArray(schema.orders.status, ACTIVE_STATUSES),
+      ne(schema.orders.id, orderId),
+      sql`(${schema.orders.vehicleId} = ${vehicleId} or ${schema.orders.driverId} = ${driverId})`,
+      gte(schema.orders.pickupTime, new Date(order.pickupTime.getTime() - window)),
+      lt(schema.orders.pickupTime, new Date(order.pickupTime.getTime() + window)),
+    ),
+    columns: { code: true },
+  });
+  if (clash) return { ok: false, error: `Tài xế hoặc xe đã có chuyến ${clash.code} gần giờ này` };
+
+  const now = new Date();
+  const [claimed] = await db
+    .update(schema.orders)
+    .set({
+      driverId,
+      vehicleId,
+      status: "DRIVER_ASSIGNED",
+      assignedAt: now,
+      paymentDeadline: new Date(now.getTime() + rules.paymentTimeoutMinutes * 60_000),
+    })
+    .where(and(eq(schema.orders.id, orderId), eq(schema.orders.status, "PENDING_DRIVER")))
+    .returning({ id: schema.orders.id });
+  if (!claimed) return { ok: false, error: "Đơn đã có tài xế khác nhận" };
+
+  await logEvent(db, {
+    orderId,
+    type: "assigned",
+    actor: actor.type,
+    actorId: actor.id,
+    fromStatus: "PENDING_DRIVER",
+    toStatus: "DRIVER_ASSIGNED",
+    data: { driver: driver.fullName, vehicle: vehicle.licensePlate },
+  });
+  return { ok: true };
+}
+
+/** Khách chọn cọc (bằng phí HTX) hoặc thanh toán toàn bộ trước khi chuyển khoản. */
+export async function setPaymentMode(orderId: string, mode: PaymentMode): Promise<Result> {
+  const order = await db.query.orders.findFirst({ where: eq(schema.orders.id, orderId) });
+  if (!order || order.status !== "DRIVER_ASSIGNED" || order.amountPaid > 0) {
+    return { ok: false, error: "Không đổi được cách thanh toán lúc này" };
+  }
+  const money = priceBreakdown(order.totalPrice, order.feePercent, mode);
+  await db
+    .update(schema.orders)
+    .set({ paymentMode: mode, amountDue: money.amountDue })
+    .where(and(eq(schema.orders.id, orderId), eq(schema.orders.amountPaid, 0)));
+  return { ok: true };
+}
+
+/**
+ * Ghi nhận tiền khách đã chuyển. Đủ số cần thanh toán → đơn xác nhận, chia SĐT, có hợp đồng.
+ * Khách trả toàn bộ cho HTX → ghi công nợ HTX phải trả tài xế.
+ */
+export async function recordPayment(
+  orderId: string,
+  p: { amount: number; method: "VIETQR" | "CASH" | "OTHER"; reference: string | null; note: string | null },
+  adminId: string | null,
+): Promise<Result<{ confirmed: boolean }>> {
+  return db.transaction(async (tx) => {
+    // Khoá dòng đơn để hai lần ghi nhận không cộng trùng.
+    const [order] = await tx.select().from(schema.orders).where(eq(schema.orders.id, orderId)).for("update");
+    if (!order) return { ok: false, error: "Không tìm thấy đơn" };
+    if (p.reference) {
+      const dup = await tx.query.payments.findFirst({ where: eq(schema.payments.reference, p.reference) });
+      if (dup) return { ok: false, error: "Mã giao dịch này đã được ghi nhận" };
+    }
+    await tx.insert(schema.payments).values({ orderId, ...p, confirmedBy: adminId });
+    const amountPaid = order.amountPaid + p.amount;
+    const confirm = order.status === "DRIVER_ASSIGNED" && amountPaid >= order.amountDue;
+    await tx
+      .update(schema.orders)
+      .set({
+        amountPaid,
+        ...(confirm ? { status: "CONFIRMED" as const, confirmedAt: new Date(), contractNumber: `HD${order.code}` } : {}),
+      })
+      .where(eq(schema.orders.id, orderId));
+    await logEvent(tx, {
+      orderId,
+      type: "payment",
+      actor: adminId ? "ADMIN" : "SYSTEM",
+      actorId: adminId,
+      ...(confirm ? { fromStatus: order.status, toStatus: "CONFIRMED" as const } : {}),
+      data: { amount: p.amount, method: p.method, reference: p.reference },
+    });
+    if (confirm && order.paymentMode === "FULL" && order.driverId) {
+      await tx.insert(schema.driverLedger).values({
+        driverId: order.driverId,
+        orderId,
+        kind: "PAYOUT",
+        amount: -order.driverNetIncome,
+        note: `Khách trả toàn bộ cho HTX, đơn ${order.code}`,
+        createdBy: adminId,
+      });
+    }
+    return { ok: true, confirmed: confirm };
+  });
+}
+
+const NEXT: Partial<Record<OrderStatus, OrderStatus>> = {
+  CONFIRMED: "IN_PROGRESS",
+  IN_PROGRESS: "COMPLETED",
+};
+
+/** Bắt đầu chạy / hoàn thành chuyến. */
+export async function advanceTrip(orderId: string, actor: { type: "DRIVER" | "ADMIN"; id: string }, driverId?: string): Promise<Result> {
+  const order = await db.query.orders.findFirst({ where: eq(schema.orders.id, orderId) });
+  if (!order) return { ok: false, error: "Không tìm thấy đơn" };
+  if (driverId && order.driverId !== driverId) return { ok: false, error: "Đơn này không phải của bạn" };
+  const to = NEXT[order.status];
+  if (!to) return { ok: false, error: "Đơn chưa thể chuyển bước" };
+  const [row] = await db
+    .update(schema.orders)
+    .set(to === "IN_PROGRESS" ? { status: to, startedAt: new Date() } : { status: to, completedAt: new Date() })
+    .where(and(eq(schema.orders.id, orderId), eq(schema.orders.status, order.status)))
+    .returning({ id: schema.orders.id });
+  if (!row) return { ok: false, error: "Đơn vừa thay đổi, vui lòng tải lại" };
+  await logEvent(db, { orderId, type: to === "IN_PROGRESS" ? "started" : "completed", actor: actor.type, actorId: actor.id, fromStatus: order.status, toStatus: to });
+  return { ok: true };
+}
+
+/** Trả đơn về trạng thái chờ tài xế (đổi tài xế). Chỉ khi khách chưa thanh toán. */
+export async function releaseDriver(orderId: string, adminId: string, reason: string): Promise<Result> {
+  const [row] = await db
+    .update(schema.orders)
+    .set({ status: "PENDING_DRIVER", driverId: null, vehicleId: null, assignedAt: null, paymentDeadline: null })
+    .where(and(eq(schema.orders.id, orderId), eq(schema.orders.status, "DRIVER_ASSIGNED"), eq(schema.orders.amountPaid, 0)))
+    .returning({ id: schema.orders.id });
+  if (!row) return { ok: false, error: "Chỉ đổi tài xế được khi đơn đang chờ khách thanh toán" };
+  await logEvent(db, { orderId, type: "released", actor: "ADMIN", actorId: adminId, fromStatus: "DRIVER_ASSIGNED", toStatus: "PENDING_DRIVER", data: { reason } });
+  return { ok: true };
+}
+
+/** Huỷ đơn. Ghi lại khách có được hoàn tiền theo luật huỷ hay không (hoàn tiền làm tay). */
+export async function cancelOrder(
+  orderId: string,
+  by: Actor,
+  actorId: string | null,
+  reason: string,
+): Promise<Result<{ refundable: boolean }>> {
+  const [order, rules] = await Promise.all([
+    db.query.orders.findFirst({ where: eq(schema.orders.id, orderId) }),
+    getSetting("booking_rules"),
+  ]);
+  if (!order) return { ok: false, error: "Không tìm thấy đơn" };
+  if (!["PENDING_DRIVER", "DRIVER_ASSIGNED", "CONFIRMED"].includes(order.status)) {
+    return { ok: false, error: "Đơn đang chạy hoặc đã kết thúc, không huỷ được" };
+  }
+  const refundable =
+    order.amountPaid > 0 &&
+    (by !== "CUSTOMER" || order.pickupTime.getTime() - Date.now() >= rules.freeCancelHours * 3600_000);
+  const [row] = await db
+    .update(schema.orders)
+    .set({ status: "CANCELLED", cancelledAt: new Date(), cancelledBy: by, cancelReason: reason })
+    .where(and(eq(schema.orders.id, orderId), eq(schema.orders.status, order.status)))
+    .returning({ id: schema.orders.id });
+  if (!row) return { ok: false, error: "Đơn vừa thay đổi, vui lòng tải lại" };
+  await logEvent(db, {
+    orderId,
+    type: "cancelled",
+    actor: by,
+    actorId,
+    fromStatus: order.status,
+    toStatus: "CANCELLED",
+    data: { reason, amountPaid: order.amountPaid, refundable },
+  });
+  return { ok: true, refundable };
+}
+
+/**
+ * Dọn đơn quá hạn: chưa thanh toán khi hết hạn → huỷ; quá giờ đón mà chưa có tài xế → huỷ.
+ * Gọi khi mở trang quản trị / tài xế / theo dõi đơn và từ cron.
+ */
+export async function expireOverdueOrders() {
+  const now = new Date();
+  const unpaid = await db
+    .update(schema.orders)
+    .set({ status: "CANCELLED", cancelledAt: now, cancelledBy: "SYSTEM", cancelReason: "Quá hạn thanh toán" })
+    .where(
+      and(
+        eq(schema.orders.status, "DRIVER_ASSIGNED"),
+        eq(schema.orders.amountPaid, 0),
+        isNotNull(schema.orders.paymentDeadline),
+        lt(schema.orders.paymentDeadline, now),
+      ),
+    )
+    .returning({ id: schema.orders.id });
+  const noDriver = await db
+    .update(schema.orders)
+    .set({ status: "CANCELLED", cancelledAt: now, cancelledBy: "SYSTEM", cancelReason: "Không có tài xế nhận trước giờ đón" })
+    .where(and(eq(schema.orders.status, "PENDING_DRIVER"), lt(schema.orders.pickupTime, now)))
+    .returning({ id: schema.orders.id });
+  const events = [
+    ...unpaid.map((o) => ({ orderId: o.id, from: "DRIVER_ASSIGNED" as const, reason: "Quá hạn thanh toán" })),
+    ...noDriver.map((o) => ({ orderId: o.id, from: "PENDING_DRIVER" as const, reason: "Không có tài xế nhận trước giờ đón" })),
+  ];
+  if (events.length) {
+    await db.insert(schema.orderEvents).values(
+      events.map((e) => ({
+        orderId: e.orderId,
+        type: "cancelled",
+        actor: "SYSTEM" as const,
+        fromStatus: e.from,
+        toStatus: "CANCELLED" as const,
+        data: { reason: e.reason },
+      })),
+    );
+  }
+  return events.length;
+}
+
+/** Đơn đầy đủ thông tin để hiển thị. */
+export async function loadOrder(where: { id: string } | { code: string }) {
+  return db.query.orders.findFirst({
+    where: "id" in where ? eq(schema.orders.id, where.id) : eq(schema.orders.code, where.code),
+    with: {
+      customer: true,
+      driver: true,
+      vehicle: true,
+      originZone: true,
+      destinationZone: true,
+    },
+  });
+}
+export type FullOrder = NonNullable<Awaited<ReturnType<typeof loadOrder>>>;
+
+/** Đơn theo mã + khoá bí mật trong link (khách xem đơn không cần đăng nhập). */
+export async function loadOrderForCustomer(code: string, token: string) {
+  const order = await loadOrder({ code: code.toUpperCase() });
+  if (!order || !token) return null;
+  const { timingSafeEqual } = await import("node:crypto");
+  const a = Buffer.from(order.trackingToken);
+  const b = Buffer.from(token);
+  return a.length === b.length && timingSafeEqual(a, b) ? order : null;
+}

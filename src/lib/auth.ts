@@ -3,16 +3,16 @@ import { cache } from "react";
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { getSession } from "./session";
+import { getAdminSessionId } from "./session";
 
 export type CurrentAdmin = { id: string; email: string; name: string };
 
 /** Admin đang đăng nhập (hoặc null). Cache trong một request. */
 export const getCurrentAdmin = cache(async (): Promise<CurrentAdmin | null> => {
-  const session = await getSession();
-  if (!session) return null;
+  const userId = await getAdminSessionId();
+  if (!userId) return null;
   const user = await db.query.users.findFirst({
-    where: eq(schema.users.id, session.userId),
+    where: eq(schema.users.id, userId),
     columns: { id: true, email: true, name: true, active: true },
   });
   if (!user || !user.active) return null;

@@ -15,6 +15,13 @@
       "when": 1796676081248,
       "tag": "0001_enable_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796677422668,
+      "tag": "0002_driver_pin_lock",
+      "breakpoints": true
     }
   ]
 }

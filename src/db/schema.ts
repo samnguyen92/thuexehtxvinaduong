@@ -1,3 +1,4 @@
+import { relations } from "drizzle-orm";
 import {
   boolean,
   index,
@@ -119,6 +120,9 @@ export const drivers = pgTable("drivers", {
   status: activeStatus().notNull().default("ACTIVE"),
   /** Mã đăng nhập trang tài xế (bcrypt). Admin cấp. */
   pinHash: text(),
+  /** Số lần nhập sai mã liên tiếp; khoá tạm khi quá giới hạn. */
+  pinFailures: integer().notNull().default(0),
+  pinLockedUntil: timestamp({ withTimezone: true }),
   note: text(),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
@@ -279,3 +283,41 @@ export const webhookEvents = pgTable("webhook_events", {
   source: text().notNull(),
   createdAt: createdAt(),
 });
+
+// ---------- Quan hệ (cho db.query ... with) ----------
+
+export const ordersRelations = relations(orders, ({ one, many }) => ({
+  customer: one(customers, { fields: [orders.customerId], references: [customers.id] }),
+  driver: one(drivers, { fields: [orders.driverId], references: [drivers.id] }),
+  vehicle: one(vehicles, { fields: [orders.vehicleId], references: [vehicles.id] }),
+  originZone: one(zones, { fields: [orders.originZoneId], references: [zones.id], relationName: "origin" }),
+  destinationZone: one(zones, {
+    fields: [orders.destinationZoneId],
+    references: [zones.id],
+    relationName: "destination",
+  }),
+  events: many(orderEvents),
+  payments: many(payments),
+}));
+
+export const zonesRelations = relations(zones, ({ many }) => ({
+  originOrders: many(orders, { relationName: "origin" }),
+  destinationOrders: many(orders, { relationName: "destination" }),
+}));
+
+export const customersRelations = relations(customers, ({ many }) => ({ orders: many(orders) }));
+export const driversRelations = relations(drivers, ({ many }) => ({ orders: many(orders), ledger: many(driverLedger) }));
+export const vehiclesRelations = relations(vehicles, ({ many }) => ({ orders: many(orders) }));
+
+export const orderEventsRelations = relations(orderEvents, ({ one }) => ({
+  order: one(orders, { fields: [orderEvents.orderId], references: [orders.id] }),
+}));
+
+export const paymentsRelations = relations(payments, ({ one }) => ({
+  order: one(orders, { fields: [payments.orderId], references: [orders.id] }),
+}));
+
+export const driverLedgerRelations = relations(driverLedger, ({ one }) => ({
+  driver: one(drivers, { fields: [driverLedger.driverId], references: [drivers.id] }),
+  order: one(orders, { fields: [driverLedger.orderId], references: [orders.id] }),
+}));
