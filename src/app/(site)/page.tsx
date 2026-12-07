@@ -1,4 +1,5 @@
-import { BadgeCheck, FileText, HandCoins, MousePointerClick, ShieldCheck, Wallet } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, BadgeCheck, FileText, HandCoins, MousePointerClick, Route, ShieldCheck, Wallet } from "lucide-react";
 import { VEHICLE_LABELS, VEHICLE_TYPES, formatVnd } from "@/lib/labels";
 import { getSetting } from "@/lib/settings";
 import { getBookingData } from "@/lib/site";
@@ -76,6 +77,26 @@ export default async function Home() {
             )}
           </div>
         </div>
+      </section>
+
+      <section className="mx-auto max-w-6xl px-4 pt-8">
+        <Link
+          href="/xe-rong"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-primary/30 bg-primary/5 p-4 transition-colors hover:border-primary sm:p-5"
+        >
+          <span className="flex items-center gap-3">
+            <Route className="size-8 shrink-0 text-primary" />
+            <span>
+              <span className="block font-heading text-lg font-semibold">Chuyến xe rỗng giá rẻ</span>
+              <span className="block text-sm text-muted-foreground">
+                Tài xế HTX chạy chiều về không có khách, bán rẻ cả xe. Đặt là giữ chỗ ngay.
+              </span>
+            </span>
+          </span>
+          <span className="flex items-center gap-1 font-medium text-primary">
+            Xem chuyến <ArrowRight className="size-4" />
+          </span>
+        </Link>
       </section>
 
       <section className="mx-auto max-w-6xl px-4 py-12">

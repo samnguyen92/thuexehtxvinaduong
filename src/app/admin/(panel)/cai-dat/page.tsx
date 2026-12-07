@@ -101,6 +101,9 @@ export default async function SettingsPage() {
           <Field label="Đặt trước giờ đón tối thiểu (giờ)">
             <Input name="minLeadHours" inputMode="decimal" defaultValue={rules.minLeadHours} />
           </Field>
+          <Field label="Giá xe rỗng thấp nhất (% giá thường)" hint="Tài xế không đăng được chuyến xe rỗng rẻ hơn mức này.">
+            <Input name="emptyTripMinPercent" inputMode="numeric" defaultValue={rules.emptyTripMinPercent} />
+          </Field>
         </SettingsForm>
       </div>
     </>

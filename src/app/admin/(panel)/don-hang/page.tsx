@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, gte, inArray, sql } from "drizzle-orm";
 import { AlertTriangle, ArrowRight } from "lucide-react";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { CopyButton } from "@/components/copy-button";
@@ -25,10 +25,10 @@ const TABS: { key: string; label: string; statuses: OrderStatus[] }[] = [
   { key: "da-xac-nhan", label: "Đã xác nhận", statuses: ["CONFIRMED", "IN_PROGRESS"] },
   { key: "hoan-thanh", label: "Hoàn thành", statuses: ["COMPLETED"] },
   { key: "da-huy", label: "Đã huỷ", statuses: ["CANCELLED"] },
-  { key: "can-hoan", label: "Cần hoàn tiền", statuses: ["CANCELLED"] },
+  { key: "can-hoan", label: "Cần hoàn tiền", statuses: ["PENDING_DRIVER", "DRIVER_ASSIGNED", "CONFIRMED", "IN_PROGRESS", "COMPLETED", "CANCELLED"] },
 ];
 
-/** Đơn đã huỷ còn khoản phải hoàn cho khách. */
+/** Đơn còn khoản phải hoàn cho khách (đã huỷ, hoặc khách chuyển dư). */
 const refundPending = sql`${schema.orders.refundAmount} > ${schema.orders.refundedAmount}`;
 
 export default async function OrdersPage({ searchParams }: PageProps<"/admin/don-hang">) {
@@ -44,7 +44,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/admin/don
     db
       .select({ n: sql<number>`count(*)::int` })
       .from(schema.orders)
-      .where(and(eq(schema.orders.status, "CANCELLED"), refundPending)),
+      .where(refundPending),
     db.query.orders.findMany({
       where: and(
         inArray(schema.orders.status, tab.statuses),

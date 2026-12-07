@@ -1,4 +1,4 @@
-import type { LedgerKind, OrderStatus, PaymentMode, VehicleType } from "@/db/schema";
+import type { EmptyTripStatus, LedgerKind, OrderStatus, PaymentMode, VehicleType } from "@/db/schema";
 
 export const VEHICLE_TYPES: VehicleType[] = ["4_SEAT", "7_SEAT", "9_LIMOUSINE"];
 
@@ -37,6 +37,13 @@ export const LEDGER_KIND_LABELS: Record<LedgerKind, string> = {
 };
 
 const vnd = new Intl.NumberFormat("vi-VN");
+export const EMPTY_TRIP_STATUS_LABELS: Record<EmptyTripStatus, string> = {
+  OPEN: "Đang nhận khách",
+  BOOKED: "Đã có khách",
+  CANCELLED: "Đã huỷ",
+  EXPIRED: "Hết hạn",
+};
+
 export function formatVnd(n: number) {
   return `${vnd.format(n)}đ`;
 }

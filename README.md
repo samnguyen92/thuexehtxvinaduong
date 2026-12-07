@@ -26,7 +26,7 @@ Triển khai: xem [docs/huong-dan-trien-khai.md](docs/huong-dan-trien-khai.md).
 - [x] **GĐ 1** – Trang đặt xe (trả giá), trang theo dõi đơn, trang tài xế nhận đơn, VietQR, admin xác nhận thanh toán, PDF hợp đồng, chia SĐT sau khi cọc.
 - [x] **GĐ 2** – Zalo OA riêng: báo đơn mới cho tài xế, thông báo cho khách và admin, nhắc tăng giá, nhắc chuyến ([hướng dẫn](docs/huong-dan-zalo-oa.md)).
 - [x] **GĐ 3** – Luật huỷ 24 giờ, hoàn cọc, công nợ tài xế, đưa đơn lại cho tài xế khác (xem [Huỷ đơn, hoàn tiền, công nợ](#huỷ-đơn-hoàn-tiền-công-nợ)).
-- [ ] **GĐ 4** – Sepay tự xác nhận chuyển khoản, chuyến xe rỗng giá rẻ, AI đặt xe qua Zalo.
+- [x] **GĐ 4** – Sepay tự xác nhận chuyển khoản ([hướng dẫn](docs/huong-dan-sepay.md)), chuyến xe rỗng giá rẻ, AI đặt xe qua Zalo ([hướng dẫn](docs/huong-dan-ai-dat-xe.md)).
 
 ## Các trang
 
@@ -35,10 +35,14 @@ Triển khai: xem [docs/huong-dan-trien-khai.md](docs/huong-dan-trien-khai.md).
 | `/` | Khách đặt xe, trả giá |
 | `/don/[mã]?t=...` | Khách theo dõi đơn, chọn cọc/thanh toán toàn bộ, quét VietQR, tải hợp đồng |
 | `/tra-cuu` | Khách tìm lại đơn bằng mã + SĐT |
-| `/tai-xe` | Tài xế đăng nhập (SĐT + mã 6 số), nhận đơn, bỏ chuyến, bắt đầu/hoàn thành chuyến, xem công nợ |
+| `/xe-rong` | Khách xem và giữ chỗ chuyến xe rỗng giá rẻ tài xế đăng |
+| `/tai-xe` | Tài xế đăng nhập (SĐT + mã 6 số), nhận đơn, đăng chuyến xe rỗng, bỏ chuyến, bắt đầu/hoàn thành chuyến, xem công nợ |
 | `/admin` | Admin điều phối, gán tài xế, xác nhận tiền, huỷ đơn, ghi hoàn tiền |
 | `/admin/tai-xe/[id]` | Công nợ từng tài xế: số dư, ghi nộp/chuyển tiền, phí huỷ, điều chỉnh |
 | `/admin/zalo` | Kết nối Zalo OA, liên kết Zalo admin, nhật ký tin đã gửi |
+| `/admin/thanh-toan` | Sepay: API key, giao dịch tiền vào, gán tay giao dịch chưa khớp đơn |
+| `/admin/xe-rong` | Theo dõi, huỷ chuyến xe rỗng tài xế đăng |
+| `/admin/ai` | Bật/tắt AI đặt xe qua Zalo, chi phí, chat thử |
 
 ## Huỷ đơn, hoàn tiền, công nợ
 
@@ -54,6 +58,13 @@ chuyển khoản rồi bấm **Ghi nhận đã hoàn tiền** (khách nhận tin
 
 Công nợ tài xế: số dương là tài xế nợ HTX (phí huỷ), số âm là HTX đang giữ tiền chuyến của tài xế (khách
 thanh toán toàn bộ cho HTX). Admin ghi mỗi lần hai bên chuyển tiền ở `/admin/tai-xe/[id]`.
+
+## Chuyến xe rỗng
+
+Tài xế đăng chiều chạy không có khách (tuyến, xe, khung giờ đón tối đa 12 tiếng, giá). Giá phải nằm trong khoảng
+`% thấp nhất` (Cài đặt → Luật đặt xe, mặc định 50%) đến giá bảng giá. Khách đặt là đơn vào thẳng trạng thái chờ
+thanh toán với tài xế đó; khách huỷ hoặc quá hạn thanh toán thì chuyến mở lại nếu còn kịp giờ, tài xế bỏ chuyến thì
+đơn thành đơn thường chờ tài xế khác.
 
 ## Tác vụ định kỳ
 

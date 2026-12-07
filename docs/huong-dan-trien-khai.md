@@ -125,6 +125,8 @@ Không có cron thì việc huỷ vẫn chạy mỗi khi có người mở trang
 5. **Xe:** nhập xe của HTX kèm biển số và **số phù hiệu** (in vào hợp đồng).
 6. **Tài xế:** nhập tài xế, đặt mã 6 số cho từng người, gửi cho họ link `https://thuexe.vinaduong.com/tai-xe`.
 7. **Zalo OA:** kết nối OA để tự báo đơn cho tài xế và khách, xem [huong-dan-zalo-oa.md](huong-dan-zalo-oa.md).
+8. **Thanh toán tự động:** nối Sepay để đơn tự xác nhận khi khách chuyển khoản, xem [huong-dan-sepay.md](huong-dan-sepay.md).
+9. **AI đặt xe:** dán key OpenRouter (dùng chung với chatbot) để AI trả lời khách nhắn Zalo OA, xem [huong-dan-ai-dat-xe.md](huong-dan-ai-dat-xe.md).
 
 ## 9. Chạy thử trước khi mở cho khách
 

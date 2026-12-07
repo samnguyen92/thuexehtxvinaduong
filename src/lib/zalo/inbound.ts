@@ -5,6 +5,7 @@ import { ORDER_STATUS_LABELS, VEHICLE_LABELS, formatVnd } from "@/lib/labels";
 import { loadOrder } from "@/lib/orders";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
+import { recordAiError, runBookingAgent } from "@/lib/ai/booking-agent";
 import { getDisplayName, type ZaloEvent } from "./client";
 import { findLinkCode } from "./link";
 import { customerLinkedText, deliver, trackingUrl } from "./notify";
@@ -94,7 +95,25 @@ export async function handleZaloEvent(e: ZaloEvent) {
     }
   }
 
-  // 4. Người lần đầu nhắn: hướng dẫn. Những tin sau để nhân viên trả lời trên OA.
+  // 4. Khách nhắn tự do: AI đặt xe trả lời (nếu bật). Tài xế/admin không qua AI.
+  const admin = driver ? null : await db.query.users.findFirst({ where: eq(schema.users.zaloUserId, userId), columns: { id: true } });
+  if (!driver && !admin) {
+    const ai = await getSetting("ai");
+    if (ai.enabled && ai.apiKey) {
+      try {
+        const contact = await db.query.zaloContacts.findFirst({ where: eq(schema.zaloContacts.zaloUserId, userId) });
+        const res = await runBookingAgent(userId, text, { displayName: contact?.displayName });
+        await reply("ai_reply", res.reply, res.orderId);
+      } catch (err) {
+        console.error("[ai] Lỗi trả lời Zalo:", err);
+        await recordAiError(err);
+        await reply("reply", await helpText());
+      }
+      return;
+    }
+  }
+
+  // 5. Không bật AI: người lần đầu nhắn nhận hướng dẫn. Những tin sau để nhân viên trả lời trên OA.
   if (!existing && !driver) await reply("reply", await helpText());
 }
 

@@ -51,11 +51,16 @@ export const paymentMethod = pgEnum("payment_method", ["VIETQR", "CASH", "OTHER"
  * SETTLEMENT: đã thanh toán công nợ (bù trừ) · ADJUST: điều chỉnh tay.
  */
 export const ledgerKind = pgEnum("ledger_kind", ["PENALTY", "FEE", "PAYOUT", "SETTLEMENT", "ADJUST"]);
+/** OPEN: đang nhận khách · BOOKED: đã có khách đặt · CANCELLED: tài xế/admin huỷ · EXPIRED: quá giờ chạy. */
+export const emptyTripStatus = pgEnum("empty_trip_status", ["OPEN", "BOOKED", "CANCELLED", "EXPIRED"]);
+/** MATCHED: đã ghi vào đơn · UNMATCHED: chưa tìm được đơn · IGNORED: admin bỏ qua (không phải tiền đặt xe). */
+export const bankTxStatus = pgEnum("bank_tx_status", ["MATCHED", "UNMATCHED", "IGNORED"]);
 
 export type VehicleType = (typeof vehicleType.enumValues)[number];
 export type OrderStatus = (typeof orderStatus.enumValues)[number];
 export type PaymentMode = (typeof paymentMode.enumValues)[number];
 export type LedgerKind = (typeof ledgerKind.enumValues)[number];
+export type EmptyTripStatus = (typeof emptyTripStatus.enumValues)[number];
 export type ZaloTarget = "ORDER" | "DRIVER" | "ADMIN";
 export type RefundAccount = { bankBin: string; bankName: string; accountNumber: string; accountName: string };
 
@@ -226,6 +231,8 @@ export const orders = pgTable(
     contractNumber: text(),
     /** Băm IP người đặt, dùng chống spam. */
     ipHash: text(),
+    /** Đơn đặt từ chuyến xe rỗng tài xế đăng. */
+    emptyTripId: uuid(),
 
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -301,6 +308,81 @@ export const webhookEvents = pgTable("webhook_events", {
   createdAt: createdAt(),
 });
 
+// ---------- Chuyến xe rỗng ----------
+
+/** Tài xế đăng chiều chạy không có khách (thường là chiều về) với giá rẻ. Khách đặt là giữ chỗ ngay. */
+export const emptyTrips = pgTable(
+  "empty_trips",
+  {
+    id: id(),
+    driverId: uuid()
+      .notNull()
+      .references(() => drivers.id),
+    vehicleId: uuid()
+      .notNull()
+      .references(() => vehicles.id),
+    originZoneId: uuid()
+      .notNull()
+      .references(() => zones.id),
+    destinationZoneId: uuid()
+      .notNull()
+      .references(() => zones.id),
+    /** Khung giờ đón tài xế nhận khách. */
+    departFrom: timestamp({ withTimezone: true }).notNull(),
+    departTo: timestamp({ withTimezone: true }).notNull(),
+    price: integer().notNull(),
+    /** Giá bảng giá lúc đăng, để khách thấy rẻ hơn bao nhiêu. */
+    referencePrice: integer().notNull(),
+    status: emptyTripStatus().notNull().default("OPEN"),
+    orderId: uuid(),
+    note: text(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("empty_trips_status_depart").on(t.status, t.departFrom), index("empty_trips_driver").on(t.driverId)],
+);
+
+// ---------- Sepay ----------
+
+/** Giao dịch tiền vào tài khoản HTX do Sepay báo về. */
+export const bankTransactions = pgTable(
+  "bank_transactions",
+  {
+    id: id(),
+    /** id giao dịch phía Sepay (chống ghi trùng khi Sepay gửi lại). */
+    sepayId: text().notNull().unique(),
+    gateway: text(),
+    accountNumber: text(),
+    amount: integer().notNull(),
+    content: text().notNull().default(""),
+    referenceCode: text(),
+    transactionAt: timestamp({ withTimezone: true }).notNull(),
+    status: bankTxStatus().notNull(),
+    orderId: uuid().references(() => orders.id),
+    /** Ghi chú xử lý: thiếu/thừa tiền, đơn đã huỷ... */
+    note: text(),
+    handledBy: uuid().references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index("bank_transactions_status").on(t.status, t.createdAt)],
+);
+
+// ---------- AI đặt xe qua Zalo ----------
+
+/** Hội thoại AI với một người dùng Zalo (đặt xe). Lưu dạng tin OpenAI-compatible. */
+export const aiSessions = pgTable("ai_sessions", {
+  zaloUserId: text().primaryKey(),
+  messages: jsonb().$type<unknown[]>().notNull().default([]),
+  /** Đơn AI đã tạo gần nhất trong hội thoại này. */
+  lastOrderId: uuid(),
+  inputTokens: integer().notNull().default(0),
+  outputTokens: integer().notNull().default(0),
+  /** Chi phí OpenRouter cộng dồn (USD). */
+  costUsd: text().notNull().default("0"),
+  updatedAt: updatedAt(),
+  createdAt: createdAt(),
+});
+
 // ---------- Zalo OA ----------
 
 /** Người dùng Zalo đã nhắn/quan tâm OA. Zalo chỉ cho OA nhắn lại trong 7 ngày kể từ lần tương tác cuối. */
@@ -358,11 +440,29 @@ export const ordersRelations = relations(orders, ({ one, many }) => ({
   }),
   events: many(orderEvents),
   payments: many(payments),
+  emptyTrip: one(emptyTrips, { fields: [orders.emptyTripId], references: [emptyTrips.id] }),
+}));
+
+export const emptyTripsRelations = relations(emptyTrips, ({ one }) => ({
+  driver: one(drivers, { fields: [emptyTrips.driverId], references: [drivers.id] }),
+  vehicle: one(vehicles, { fields: [emptyTrips.vehicleId], references: [vehicles.id] }),
+  originZone: one(zones, { fields: [emptyTrips.originZoneId], references: [zones.id], relationName: "tripOrigin" }),
+  destinationZone: one(zones, {
+    fields: [emptyTrips.destinationZoneId],
+    references: [zones.id],
+    relationName: "tripDestination",
+  }),
+}));
+
+export const bankTransactionsRelations = relations(bankTransactions, ({ one }) => ({
+  order: one(orders, { fields: [bankTransactions.orderId], references: [orders.id] }),
 }));
 
 export const zonesRelations = relations(zones, ({ many }) => ({
   originOrders: many(orders, { relationName: "origin" }),
   destinationOrders: many(orders, { relationName: "destination" }),
+  tripOrigins: many(emptyTrips, { relationName: "tripOrigin" }),
+  tripDestinations: many(emptyTrips, { relationName: "tripDestination" }),
 }));
 
 export const customersRelations = relations(customers, ({ many }) => ({ orders: many(orders) }));

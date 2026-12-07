@@ -1,4 +1,5 @@
 import { cronAuthorized } from "@/lib/cron-auth";
+import { expireEmptyTrips } from "@/lib/empty-trips";
 import { expireOverdueOrders } from "@/lib/orders";
 import { runZaloReminders } from "@/lib/zalo/notify";
 
@@ -12,6 +13,7 @@ export const maxDuration = 60;
 export async function GET(request: Request) {
   if (!cronAuthorized(request)) return new Response("Unauthorized", { status: 401 });
   const expired = await expireOverdueOrders();
+  await expireEmptyTrips();
   const zalo = await runZaloReminders();
   return Response.json({ ok: true, expired, zalo });
 }

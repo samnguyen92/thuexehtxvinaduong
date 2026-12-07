@@ -1,5 +1,5 @@
 import "server-only";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db";
 
@@ -36,6 +36,26 @@ export const BookingRulesSchema = z.object({
   freeCancelHours: z.number().int().min(0).default(24),
   /** Đặt trước giờ đón tối thiểu (giờ). */
   minLeadHours: z.number().min(0).default(2),
+  /** Giá chuyến xe rỗng thấp nhất, tính theo % giá bảng giá cùng tuyến và hạng xe. */
+  emptyTripMinPercent: z.number().int().min(10).max(100).default(50),
+});
+
+/** Sepay báo tiền vào tài khoản ngân hàng → tự xác nhận thanh toán. */
+export const SepaySchema = z.object({
+  /** API key cấu hình ở mục Webhook của Sepay (header "Authorization: Apikey ..."). */
+  apiKey: z.string().default(""),
+  lastWebhookAt: z.number().default(0),
+});
+
+/** AI đặt xe qua Zalo OA (OpenRouter). Có khoá bí mật: KHÔNG truyền nguyên object ra client. */
+export const AiSchema = z.object({
+  enabled: z.boolean().default(false),
+  apiKey: z.string().default(""),
+  model: z.string().trim().default("anthropic/claude-haiku-5.5"),
+  /** Hội thoại im lặng quá bao nhiêu giờ thì bắt đầu lại từ đầu. */
+  resetHours: z.number().int().min(1).default(12),
+  lastError: z.string().default(""),
+  lastErrorAt: z.number().default(0),
 });
 
 /**
@@ -66,6 +86,8 @@ const SETTINGS = {
   bank: BankSchema,
   booking_rules: BookingRulesSchema,
   zalo: ZaloSchema,
+  sepay: SepaySchema,
+  ai: AiSchema,
 } as const;
 
 type SettingKey = keyof typeof SETTINGS;
@@ -75,6 +97,8 @@ export type Company = SettingValue<"company">;
 export type Bank = SettingValue<"bank">;
 export type BookingRules = SettingValue<"booking_rules">;
 export type ZaloSettings = SettingValue<"zalo">;
+export type SepaySettings = SettingValue<"sepay">;
+export type AiSettings = SettingValue<"ai">;
 
 export async function getSetting<K extends SettingKey>(key: K): Promise<SettingValue<K>> {
   const row = await db.query.settings.findFirst({ where: eq(schema.settings.key, key) });
@@ -89,4 +113,12 @@ export async function saveSetting<K extends SettingKey>(key: K, value: SettingVa
     .insert(schema.settings)
     .values({ key, value: data })
     .onConflictDoUpdate({ target: schema.settings.key, set: { value: data } });
+}
+
+/** Gộp một phần cấu hình vào JSON đang lưu (nguyên tử, không ghi đè thay đổi đồng thời ở trường khác). */
+export async function patchSetting<K extends SettingKey>(key: K, patch: Partial<SettingValue<K>>) {
+  const json = JSON.stringify(patch);
+  await db.execute(sql`
+    insert into settings (key, value) values (${key}, ${json}::jsonb)
+    on conflict (key) do update set value = settings.value || ${json}::jsonb, updated_at = now()`);
 }

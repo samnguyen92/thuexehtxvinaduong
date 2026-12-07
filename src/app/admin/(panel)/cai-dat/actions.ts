@@ -55,6 +55,7 @@ export async function saveRules(_prev: ActionResult | undefined, fd: FormData): 
     noDriverRemindMinutes: num("noDriverRemindMinutes"),
     freeCancelHours: num("freeCancelHours"),
     minLeadHours: num("minLeadHours"),
+    emptyTripMinPercent: num("emptyTripMinPercent"),
   });
   if (!parsed.success) return { ok: false, error: firstIssue(parsed.error) };
   await saveSetting("booking_rules", parsed.data);

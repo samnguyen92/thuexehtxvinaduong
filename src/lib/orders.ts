@@ -4,6 +4,7 @@ import { and, eq, gte, inArray, isNotNull, like, lt, ne, sql } from "drizzle-orm
 import { db, schema } from "@/db";
 import type { OrderStatus, PaymentMode, RefundAccount, VehicleType } from "@/db/schema";
 import { cancelSettlement } from "./cancel-policy";
+import { releaseEmptyTrip, retireEmptyTrip } from "./empty-trip-state";
 import { VEHICLE_SEATS } from "./labels";
 import { minOfferPrice, priceBreakdown } from "./pricing";
 import { getSetting } from "./settings";
@@ -12,20 +13,22 @@ import {
   notifyCancelled,
   notifyConfirmed,
   notifyOrderCreated,
+  notifyPaymentShort,
+  notifyPaymentToRefund,
   notifyPriceRaised,
   notifyRefundAccount,
   notifyRefunded,
   notifyReleased,
 } from "./zalo/notify";
 
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Actor = (typeof schema.actorType.enumValues)[number];
 export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
 /** Đơn còn hiệu lực, đang giữ tài xế/xe. */
 export const ACTIVE_STATUSES: OrderStatus[] = ["DRIVER_ASSIGNED", "CONFIRMED", "IN_PROGRESS"];
 
-async function logEvent(
+export async function logEvent(
   tx: Tx | typeof db,
   e: {
     orderId: string;
@@ -41,7 +44,7 @@ async function logEvent(
 }
 
 /** Mã đơn TX + yymmdd (giờ VN) + số thứ tự trong ngày, vd TX261208001. */
-async function nextOrderCode(tx: Tx) {
+export async function nextOrderCode(tx: Tx) {
   const vn = new Date(Date.now() + 7 * 3600_000).toISOString();
   const prefix = `TX${vn.slice(2, 4)}${vn.slice(5, 7)}${vn.slice(8, 10)}`;
   // Khoá theo ngày để hai đơn cùng lúc không lấy trùng số.
@@ -68,9 +71,11 @@ export type NewOrderInput = {
   note: string | null;
   source: "WEB" | "ZALO" | "ADMIN";
   ipHash: string | null;
+  /** Đơn đặt qua Zalo (AI): gắn luôn Zalo của khách để nhận thông báo. */
+  zaloUserId?: string | null;
 };
 
-export async function createOrder(input: NewOrderInput): Promise<Result<{ code: string; token: string }>> {
+export async function createOrder(input: NewOrderInput): Promise<Result<{ code: string; token: string; orderId: string }>> {
   const rules = await getSetting("booking_rules");
   const route = await db.query.routePrices.findFirst({
     where: and(
@@ -150,6 +155,7 @@ export async function createOrder(input: NewOrderInput): Promise<Result<{ code: 
         paymentMode: "DEPOSIT",
         ...money,
         ipHash: input.ipHash,
+        zaloUserId: input.zaloUserId ?? null,
       })
       .returning({ id: schema.orders.id });
     await logEvent(tx, {
@@ -162,7 +168,7 @@ export async function createOrder(input: NewOrderInput): Promise<Result<{ code: 
     return { code, id: order.id };
   });
   notifyOrderCreated(id);
-  return { ok: true, code, token };
+  return { ok: true, code, token, orderId: id };
 }
 
 /** Khách tăng giá khi chờ lâu chưa có tài xế. */
@@ -206,18 +212,7 @@ export async function claimOrder(
   if (vehicle.vehicleType !== order.vehicleType) return { ok: false, error: "Xe không đúng hạng khách đặt" };
   if (order.status !== "PENDING_DRIVER") return { ok: false, error: "Đơn đã có tài xế khác nhận" };
 
-  // Xe/tài xế không được kẹt hai chuyến sát giờ nhau (±6 giờ).
-  const window = 6 * 3600_000;
-  const clash = await db.query.orders.findFirst({
-    where: and(
-      inArray(schema.orders.status, ACTIVE_STATUSES),
-      ne(schema.orders.id, orderId),
-      sql`(${schema.orders.vehicleId} = ${vehicleId} or ${schema.orders.driverId} = ${driverId})`,
-      gte(schema.orders.pickupTime, new Date(order.pickupTime.getTime() - window)),
-      lt(schema.orders.pickupTime, new Date(order.pickupTime.getTime() + window)),
-    ),
-    columns: { code: true },
-  });
+  const clash = await findClash(driverId, vehicleId, order.pickupTime, orderId);
   if (clash) return { ok: false, error: `Tài xế hoặc xe đã có chuyến ${clash.code} gần giờ này` };
 
   const now = new Date();
@@ -254,6 +249,21 @@ export async function claimOrder(
   if (alreadyPaid) notifyConfirmed(orderId, true);
   else notifyAssigned(orderId);
   return { ok: true };
+}
+
+/** Xe/tài xế không được kẹt hai chuyến sát giờ nhau (±6 giờ). Trả chuyến bị trùng nếu có. */
+export async function findClash(driverId: string, vehicleId: string, time: Date, excludeOrderId?: string) {
+  const window = 6 * 3600_000;
+  return db.query.orders.findFirst({
+    where: and(
+      inArray(schema.orders.status, ACTIVE_STATUSES),
+      excludeOrderId ? ne(schema.orders.id, excludeOrderId) : undefined,
+      sql`(${schema.orders.vehicleId} = ${vehicleId} or ${schema.orders.driverId} = ${driverId})`,
+      gte(schema.orders.pickupTime, new Date(time.getTime() - window)),
+      lt(schema.orders.pickupTime, new Date(time.getTime() + window)),
+    ),
+    columns: { code: true },
+  });
 }
 
 /** Khách chọn cọc (bằng phí HTX) hoặc thanh toán toàn bộ trước khi chuyển khoản. */
@@ -311,16 +321,31 @@ async function reversePayouts(tx: Tx, orderId: string, driverId: string, code: s
   }
 }
 
+export type PaymentOutcome = {
+  confirmed: boolean;
+  /** Đơn đang chờ thanh toán mà khách chuyển chưa đủ: còn thiếu bao nhiêu. */
+  shortBy: number;
+  /** Tiền khách chuyển dư, HTX cần hoàn (tính cả lần này). */
+  excess: number;
+  /** Đơn đã huỷ mà khách vẫn chuyển tiền: toàn bộ số này cần hoàn. */
+  cancelled: boolean;
+  /** Khách cọc nhưng chuyển đủ giá chuyến: tự đổi sang thanh toán toàn bộ. */
+  switchedToFull: boolean;
+};
+
 /**
- * Ghi nhận tiền khách đã chuyển. Đủ số cần thanh toán → đơn xác nhận, chia SĐT, có hợp đồng.
- * Khách trả toàn bộ cho HTX → ghi công nợ HTX phải trả tài xế.
+ * Ghi nhận tiền khách đã chuyển (admin ghi tay hoặc Sepay báo về).
+ * - Đủ số cần thanh toán → đơn xác nhận, chia SĐT, có hợp đồng.
+ * - Khách cọc mà chuyển đủ giá chuyến → đổi sang thanh toán toàn bộ.
+ * - Chuyển dư, hoặc chuyển vào đơn đã huỷ → ghi số cần hoàn cho khách.
+ * - Khách trả toàn bộ cho HTX → ghi công nợ HTX phải trả tài xế.
  */
 export async function recordPayment(
   orderId: string,
   p: { amount: number; method: "VIETQR" | "CASH" | "OTHER"; reference: string | null; note: string | null },
   adminId: string | null,
-): Promise<Result<{ confirmed: boolean }>> {
-  const result = await db.transaction(async (tx): Promise<Result<{ confirmed: boolean }>> => {
+): Promise<Result<PaymentOutcome>> {
+  const result = await db.transaction(async (tx): Promise<Result<PaymentOutcome>> => {
     // Khoá dòng đơn để hai lần ghi nhận không cộng trùng.
     const [order] = await tx.select().from(schema.orders).where(eq(schema.orders.id, orderId)).for("update");
     if (!order) return { ok: false, error: "Không tìm thấy đơn" };
@@ -330,11 +355,28 @@ export async function recordPayment(
     }
     await tx.insert(schema.payments).values({ orderId, ...p, confirmedBy: adminId });
     const amountPaid = order.amountPaid + p.amount;
-    const confirm = order.status === "DRIVER_ASSIGNED" && amountPaid >= order.amountDue;
+    const cancelled = order.status === "CANCELLED";
+
+    let paymentMode = order.paymentMode;
+    let amountDue = order.amountDue;
+    const switchedToFull = !cancelled && paymentMode === "DEPOSIT" && amountPaid >= order.totalPrice && order.totalPrice > 0;
+    if (switchedToFull) {
+      paymentMode = "FULL";
+      amountDue = order.totalPrice;
+    }
+    const confirm = order.status === "DRIVER_ASSIGNED" && amountPaid >= amountDue;
+    const excess = cancelled ? 0 : Math.max(0, amountPaid - amountDue);
+    // Đơn đã huỷ: số mới chuyển cũng phải hoàn. Đơn còn hiệu lực: hoàn phần dư.
+    const refundAmount = cancelled ? order.refundAmount + p.amount : Math.max(order.refundAmount, excess);
+
     await tx
       .update(schema.orders)
       .set({
         amountPaid,
+        paymentMode,
+        amountDue,
+        refundAmount,
+        ...(refundAmount > order.refundedAmount ? { refundedAt: null } : {}),
         ...(confirm ? { status: "CONFIRMED" as const, confirmedAt: new Date(), contractNumber: `HD${order.code}` } : {}),
       })
       .where(eq(schema.orders.id, orderId));
@@ -344,14 +386,21 @@ export async function recordPayment(
       actor: adminId ? "ADMIN" : "SYSTEM",
       actorId: adminId,
       ...(confirm ? { fromStatus: order.status, toStatus: "CONFIRMED" as const } : {}),
-      data: { amount: p.amount, method: p.method, reference: p.reference },
+      data: { amount: p.amount, method: p.method, reference: p.reference, ...(switchedToFull ? { switchedToFull } : {}) },
     });
-    if (confirm && order.paymentMode === "FULL" && order.driverId) {
+    // Ghi khoản HTX giữ hộ tài xế khi đơn (đã/vừa) xác nhận và khách trả toàn bộ.
+    const hasDriverTrip = confirm || ["CONFIRMED", "IN_PROGRESS", "COMPLETED"].includes(order.status);
+    if (order.driverId && hasDriverTrip && paymentMode === "FULL" && (confirm || switchedToFull)) {
       await addPayout(tx, { ...order, driverId: order.driverId }, adminId);
     }
-    return { ok: true, confirmed: confirm };
+    const shortBy = order.status === "DRIVER_ASSIGNED" && !confirm ? amountDue - amountPaid : 0;
+    return { ok: true, confirmed: confirm, shortBy, excess, cancelled, switchedToFull };
   });
-  if (result.ok && result.confirmed) notifyConfirmed(orderId);
+  if (result.ok) {
+    if (result.confirmed) notifyConfirmed(orderId);
+    else if (result.shortBy > 0) notifyPaymentShort(orderId, p.amount, result.shortBy);
+    if (result.cancelled || result.excess > 0) notifyPaymentToRefund(orderId, p.amount);
+  }
   return result;
 }
 
@@ -411,6 +460,8 @@ export async function withdrawDriver(
       })
       .where(eq(schema.orders.id, orderId));
     await reversePayouts(tx, orderId, order.driverId, order.code, actor.type === "ADMIN" ? actor.id : null);
+    // Chuyến xe rỗng của tài xế này không còn nữa; đơn thành đơn thường chờ tài xế khác.
+    if (order.emptyTripId) await retireEmptyTrip(tx, order.emptyTripId);
     const fee = penalty ? order.platformFee : 0;
     if (fee > 0) {
       await tx.insert(schema.driverLedger).values({
@@ -465,6 +516,7 @@ export async function cancelOrder(
       })
       .where(eq(schema.orders.id, orderId));
     if (order.driverId) await reversePayouts(tx, orderId, order.driverId, order.code, by === "ADMIN" ? actorId : null);
+    if (order.emptyTripId) await releaseEmptyTrip(tx, order.emptyTripId, rules.minLeadHours);
     await logEvent(tx, {
       orderId,
       type: "cancelled",
@@ -489,8 +541,11 @@ export async function recordRefund(
 ): Promise<Result<{ done: boolean }>> {
   const result = await db.transaction(async (tx): Promise<Result<{ done: boolean }>> => {
     const [order] = await tx.select().from(schema.orders).where(eq(schema.orders.id, orderId)).for("update");
-    if (!order || order.status !== "CANCELLED") return { ok: false, error: "Chỉ hoàn tiền cho đơn đã huỷ" };
-    const max = order.amountPaid - order.refundedAmount;
+    if (!order) return { ok: false, error: "Không tìm thấy đơn" };
+    const cancelled = order.status === "CANCELLED";
+    // Đơn huỷ: hoàn được tới toàn bộ tiền đã nhận. Đơn còn chạy: chỉ hoàn phần khách chuyển dư.
+    const max = cancelled ? order.amountPaid - order.refundedAmount : order.refundAmount - order.refundedAmount;
+    if (max <= 0) return { ok: false, error: "Đơn này không có khoản cần hoàn" };
     if (p.amount > max) return { ok: false, error: `Chỉ còn ${max.toLocaleString("vi-VN")}đ có thể hoàn` };
     if (p.reference) {
       const dup = await tx.query.payments.findFirst({ where: eq(schema.payments.reference, p.reference) });
@@ -506,7 +561,7 @@ export async function recordRefund(
       .set({
         refundedAmount,
         refundAmount,
-        forfeitAmount: order.amountPaid - refundAmount,
+        ...(cancelled ? { forfeitAmount: order.amountPaid - refundAmount } : {}),
         refundedAt: done ? new Date() : null,
       })
       .where(eq(schema.orders.id, orderId));
@@ -531,7 +586,6 @@ export async function saveRefundAccount(orderId: string, account: RefundAccount)
     .where(
       and(
         eq(schema.orders.id, orderId),
-        eq(schema.orders.status, "CANCELLED"),
         sql`${schema.orders.refundAmount} > ${schema.orders.refundedAmount}`,
       ),
     )
@@ -559,7 +613,11 @@ export async function expireOverdueOrders() {
         lt(schema.orders.paymentDeadline, now),
       ),
     )
-    .returning({ id: schema.orders.id, driverId: schema.orders.driverId });
+    .returning({ id: schema.orders.id, driverId: schema.orders.driverId, emptyTripId: schema.orders.emptyTripId });
+  if (unpaid.some((o) => o.emptyTripId)) {
+    const { minLeadHours } = await getSetting("booking_rules");
+    for (const o of unpaid) if (o.emptyTripId) await releaseEmptyTrip(db, o.emptyTripId, minLeadHours);
+  }
   const noDriver = await db
     .update(schema.orders)
     .set({

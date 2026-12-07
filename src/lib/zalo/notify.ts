@@ -24,6 +24,11 @@ export const ZALO_KIND_LABELS: Record<string, string> = {
   driver_withdrew: "Tài xế bỏ chuyến",
   refunded: "Đã hoàn tiền",
   refund_account: "Khách gửi STK hoàn tiền",
+  payment_short: "Chuyển thiếu tiền",
+  payment_refund: "Tiền cần hoàn",
+  bank_unmatched: "Tiền vào chưa rõ đơn",
+  empty_trip_booked: "Khách đặt xe rỗng",
+  ai_reply: "AI trả lời",
   cancelled: "Huỷ đơn",
   remind_raise: "Nhắc tăng giá",
   no_driver: "Chờ lâu chưa có tài xế",
@@ -190,6 +195,38 @@ export function notifyAssigned(orderId: string) {
   });
 }
 
+/** Khách đặt chuyến xe rỗng: báo tài xế đã đăng chuyến và admin; khách (nếu đặt qua Zalo) nhận link thanh toán. */
+export function notifyEmptyTripBooked(orderId: string) {
+  queueZalo(async () => {
+    const o = await loadOrder({ id: orderId });
+    if (!o || o.status !== "DRIVER_ASSIGNED") return;
+    const deadline = o.paymentDeadline ? ` trước ${formatDateTime(o.paymentDeadline).slice(-5)}` : "";
+    await sendAll(
+      [customerOf(o)],
+      "empty_trip_booked",
+      [
+        `Đã giữ chỗ chuyến xe rỗng ${o.code} (${route(o)}), đón ${formatDateTime(o.pickupTime)}, giá ${formatVnd(o.totalPrice)}.`,
+        `Xe: ${VEHICLE_LABELS[o.vehicleType]} ${vehicleLine(o)}`,
+        `Vui lòng chọn cọc hoặc thanh toán toàn bộ và chuyển khoản${deadline} để giữ chuyến:`,
+        trackingUrl(o),
+      ].join("\n"),
+      o.id,
+    );
+    await sendAll(
+      [driverOf(o)],
+      "empty_trip_booked",
+      `Có khách đặt chuyến xe rỗng của bạn: ${o.code} (${route(o)}), đón ${formatDateTime(o.pickupTime)}, ${o.passengerCount} khách, giá ${formatVnd(o.totalPrice)} (bạn nhận ${formatVnd(o.driverNetIncome)}). Chờ khách chuyển khoản, HTX sẽ báo khi xác nhận.`,
+      o.id,
+    );
+    await sendAll(
+      await admins(),
+      "empty_trip_booked",
+      `Khách đặt chuyến xe rỗng của ${o.driver?.fullName ?? "tài xế"}: ${o.code} (${route(o)}), ${formatVnd(o.totalPrice)}. Chờ khách chuyển khoản.\n${appUrl()}/admin/don-hang/${o.id}`,
+      o.id,
+    );
+  });
+}
+
 export function notifyConfirmed(orderId: string, reassigned = false) {
   queueZalo(async () => {
     const o = await loadOrder({ id: orderId });
@@ -318,6 +355,62 @@ export function notifyRefundAccount(orderId: string) {
       `Khách đơn ${o.code} đã gửi tài khoản nhận hoàn ${formatVnd(o.refundAmount - o.refundedAmount)}: ${o.refundAccount.bankName} ${o.refundAccount.accountNumber} (${o.refundAccount.accountName}).\n${appUrl()}/admin/don-hang/${o.id}`,
       o.id,
     );
+  });
+}
+
+/** Khách chuyển chưa đủ số cần thanh toán. */
+export function notifyPaymentShort(orderId: string, received: number, shortBy: number) {
+  queueZalo(async () => {
+    const o = await loadOrder({ id: orderId });
+    if (!o) return;
+    await sendAll(
+      [customerOf(o)],
+      "payment_short",
+      `HTX đã nhận ${formatVnd(received)} cho chuyến ${o.code}, còn thiếu ${formatVnd(shortBy)}. Vui lòng chuyển nốt (nội dung ${o.code}) để giữ chuyến: ${trackingUrl(o)}`,
+      o.id,
+    );
+    await sendAll(
+      await admins(),
+      "payment_short",
+      `Đơn ${o.code}: khách chuyển ${formatVnd(received)}, còn thiếu ${formatVnd(shortBy)}.\n${appUrl()}/admin/don-hang/${o.id}`,
+      o.id,
+    );
+  });
+}
+
+/** Khách chuyển dư, hoặc chuyển vào đơn đã huỷ: HTX cần hoàn. */
+export function notifyPaymentToRefund(orderId: string, received: number) {
+  queueZalo(async () => {
+    const o = await loadOrder({ id: orderId });
+    if (!o) return;
+    const left = o.refundAmount - o.refundedAmount;
+    if (left <= 0) return;
+    const why = o.status === "CANCELLED" ? "đơn đã huỷ" : "chuyển dư so với số cần thanh toán";
+    await sendAll(
+      [customerOf(o)],
+      "payment_refund",
+      `HTX đã nhận ${formatVnd(received)} cho chuyến ${o.code} (${why}). HTX sẽ hoàn cho bạn ${formatVnd(left)}. Vui lòng nhập số tài khoản nhận tiền tại: ${trackingUrl(o)}`,
+      o.id,
+    );
+    await sendAll(
+      await admins(),
+      "payment_refund",
+      `Đơn ${o.code}: khách chuyển ${formatVnd(received)} (${why}). Cần hoàn ${formatVnd(left)}.\n${appUrl()}/admin/don-hang/${o.id}`,
+      o.id,
+    );
+  });
+}
+
+/** Tiền vào tài khoản HTX nhưng nội dung không có mã đơn. */
+export function notifyBankUnmatched(amount: number, content: string) {
+  queueZalo(async () => {
+    for (const r of await admins()) {
+      await deliver(
+        r,
+        "bank_unmatched",
+        `Tiền vào ${formatVnd(amount)} chưa khớp đơn nào. Nội dung: "${content.slice(0, 120)}".\nGán đơn tại ${appUrl()}/admin/thanh-toan`,
+      );
+    }
   });
 }
 

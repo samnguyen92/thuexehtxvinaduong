@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { Phone, Search } from "lucide-react";
+import { Phone, Route, Search } from "lucide-react";
 
 export function SiteHeader({ hotline }: { hotline: string }) {
   return (
@@ -16,6 +16,10 @@ export function SiteHeader({ hotline }: { hotline: string }) {
           </span>
         </Link>
         <nav className="ml-auto flex items-center gap-1 text-sm">
+          <Link href="/xe-rong" className="flex items-center gap-1.5 rounded-md px-3 py-2 text-white/80 hover:bg-white/10 hover:text-white">
+            <Route className="size-4" />
+            <span className="hidden sm:inline">Xe rỗng giá rẻ</span>
+          </Link>
           <Link href="/tra-cuu" className="flex items-center gap-1.5 rounded-md px-3 py-2 text-white/80 hover:bg-white/10 hover:text-white">
             <Search className="size-4" />
             <span className="hidden sm:inline">Tra cứu đơn</span>

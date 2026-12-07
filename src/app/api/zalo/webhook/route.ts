@@ -2,7 +2,8 @@ import { after } from "next/server";
 import { getZalo, updateZalo, verifySignature, type ZaloEvent } from "@/lib/zalo/client";
 import { handleZaloEvent } from "@/lib/zalo/inbound";
 
-export const maxDuration = 30;
+// AI đặt xe có thể gọi model vài lượt (mỗi lượt vài giây).
+export const maxDuration = 120;
 
 /** Webhook Zalo OA: khai báo URL này trong ứng dụng Zalo (developers.zalo.me → Webhook). */
 export async function POST(request: Request) {

@@ -116,7 +116,7 @@ export default async function OrderDetailPage({ params }: PageProps<"/admin/don-
   };
   const refundLeft = order.refundAmount - order.refundedAmount;
   const refundQr =
-    s === "CANCELLED" && refundLeft > 0 && order.refundAccount
+    refundLeft > 0 && order.refundAccount
       ? vietQrImageUrl(order.refundAccount, refundLeft, `HOAN ${transferContent(order.code)}`)
       : null;
 
@@ -239,12 +239,13 @@ export default async function OrderDetailPage({ params }: PageProps<"/admin/don-
             {s === "CANCELLED" && <p className="text-sm text-muted-foreground">Lý do: {order.cancelReason ?? "—"}</p>}
           </section>
 
-          {s === "CANCELLED" && order.amountPaid > 0 && (
+          {((s === "CANCELLED" && order.amountPaid > 0) || order.refundAmount > 0) && (
             <section className="grid gap-3 rounded-xl border bg-background p-4">
               <h2 className="font-medium">Hoàn tiền</h2>
+              {s !== "CANCELLED" && <p className="text-sm text-muted-foreground">Khách chuyển dư so với số cần thanh toán.</p>}
               <dl className="divide-y">
                 <Row label="Khách đã trả">{formatVnd(order.amountPaid)}</Row>
-                <Row label="HTX giữ (mất cọc)">{formatVnd(order.forfeitAmount)}</Row>
+                {s === "CANCELLED" && <Row label="HTX giữ (mất cọc)">{formatVnd(order.forfeitAmount)}</Row>}
                 <Row label="Cần hoàn">
                   <b>{formatVnd(order.refundAmount)}</b>
                 </Row>
@@ -270,7 +271,7 @@ export default async function OrderDetailPage({ params }: PageProps<"/admin/don-
                     Khách chưa gửi số tài khoản. Trang theo dõi đơn của khách đang hiện ô nhập; có thể gọi khách để hỏi.
                   </p>
                 ))}
-              {order.refundedAmount < order.amountPaid && (
+              {(s === "CANCELLED" ? order.refundedAmount < order.amountPaid : refundLeft > 0) && (
                 <PaymentDialog orderId={order.id} suggested={Math.max(refundLeft, 0) || order.amountPaid - order.refundedAmount} refund />
               )}
             </section>

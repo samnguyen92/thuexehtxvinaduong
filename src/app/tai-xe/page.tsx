@@ -12,7 +12,10 @@ import { requireDriver } from "@/lib/driver-auth";
 import { ORDER_STATUS_LABELS, VEHICLE_LABELS, formatVnd } from "@/lib/labels";
 import { expireOverdueOrders } from "@/lib/orders";
 import { formatPhone } from "@/lib/phone";
-import { formatDateTime, timeAgo, nowMs } from "@/lib/time";
+import { formatDateTime, timeAgo, nowMs, toVnLocal } from "@/lib/time";
+import { expireEmptyTrips } from "@/lib/empty-trips";
+import { EMPTY_TRIP_STATUS_LABELS } from "@/lib/labels";
+import { CancelEmptyTripButton, EmptyTripForm } from "./empty-trip-form";
 import { cn } from "@/lib/utils";
 import { driverLogout } from "./dang-nhap/actions";
 import { AdvanceButton, ClaimButton, WithdrawButton } from "./driver-controls";
@@ -31,7 +34,7 @@ const WITH = { originZone: true, destinationZone: true, customer: true, vehicle:
 export default async function DriverHome({ searchParams }: PageProps<"/tai-xe">) {
   const driver = await requireDriver();
   const tabParam = (await searchParams).tab;
-  const tab = tabParam === "cua-toi" ? "mine" : tabParam === "cong-no" ? "ledger" : "open";
+  const tab = tabParam === "cua-toi" ? "mine" : tabParam === "cong-no" ? "ledger" : tabParam === "xe-rong" ? "empty" : "open";
   await expireOverdueOrders();
 
   const [open, mine, vehicles] = await Promise.all([
@@ -73,8 +76,10 @@ export default async function DriverHome({ searchParams }: PageProps<"/tai-xe">)
     }
   }
   const ledger = await driverLedger(driver.id, 50);
+  const empty = tab === "empty" ? await emptyTripData(driver.id) : null;
   const activeMine = mine.filter((o) => ["DRIVER_ASSIGNED", "CONFIRMED", "IN_PROGRESS"].includes(o.status)).length;
   const list = tab === "open" ? open : tab === "mine" ? mine : [];
+  const showList = tab === "open" || tab === "mine";
 
   return (
     <div className="min-h-svh bg-muted/40">
@@ -98,6 +103,7 @@ export default async function DriverHome({ searchParams }: PageProps<"/tai-xe">)
           {[
             { key: "open", href: "/tai-xe", label: `Đơn mới (${open.length})` },
             { key: "mine", href: "/tai-xe?tab=cua-toi", label: `Chuyến của tôi${activeMine ? ` (${activeMine})` : ""}` },
+            { key: "empty", href: "/tai-xe?tab=xe-rong", label: "Xe rỗng" },
             { key: "ledger", href: "/tai-xe?tab=cong-no", label: "Công nợ" },
           ].map((t) => (
             <Link
@@ -166,7 +172,50 @@ export default async function DriverHome({ searchParams }: PageProps<"/tai-xe">)
             </p>
           </section>
         )}
-        {tab !== "ledger" && list.length === 0 && (
+        {empty && (
+          <>
+            <EmptyTripForm
+              zones={empty.zones}
+              vehicles={vehicles}
+              prices={empty.prices}
+              minPercent={empty.rules.emptyTripMinPercent}
+              minLocal={toVnLocal(new Date(nowMs() + empty.rules.minLeadHours * 3600_000))}
+            />
+            <section className="grid gap-2">
+              <h2 className="px-1 text-sm font-medium text-muted-foreground">Chuyến xe rỗng của bạn</h2>
+              {empty.trips.length === 0 && (
+                <p className="rounded-xl border border-dashed bg-background p-6 text-center text-sm text-muted-foreground">Chưa đăng chuyến nào.</p>
+              )}
+              {empty.trips.map((t) => (
+                <div key={t.id} className="flex items-start justify-between gap-3 rounded-xl border bg-background p-3 text-sm">
+                  <div className="min-w-0">
+                    <p className="font-medium">
+                      {t.originZone.name} → {t.destinationZone.name}
+                    </p>
+                    <p className="text-muted-foreground">
+                      Đón {formatDateTime(t.departFrom)} – {formatDateTime(t.departTo).slice(-5)} · {t.vehicle.licensePlate}
+                    </p>
+                    <p>
+                      {formatVnd(t.price)} <span className="text-muted-foreground line-through">{formatVnd(t.referencePrice)}</span>
+                    </p>
+                  </div>
+                  <div className="grid shrink-0 justify-items-end gap-1">
+                    <Badge variant={t.status === "OPEN" ? "default" : t.status === "BOOKED" ? "secondary" : "outline"}>
+                      {EMPTY_TRIP_STATUS_LABELS[t.status]}
+                    </Badge>
+                    {t.status === "OPEN" && <CancelEmptyTripButton tripId={t.id} />}
+                    {t.status === "BOOKED" && (
+                      <Link href="/tai-xe?tab=cua-toi" className="text-xs text-primary underline">
+                        Xem đơn
+                      </Link>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </section>
+          </>
+        )}
+        {showList && list.length === 0 && (
           <p className="rounded-xl border border-dashed bg-background p-8 text-center text-sm text-muted-foreground">
             {tab === "open" ? "Chưa có đơn mới. Trang tự cập nhật mỗi 20 giây." : "Bạn chưa có chuyến nào trong 7 ngày qua."}
           </p>
@@ -277,4 +326,28 @@ export default async function DriverHome({ searchParams }: PageProps<"/tai-xe">)
       </main>
     </div>
   );
+}
+
+async function emptyTripData(driverId: string) {
+  await expireEmptyTrips();
+  const [zones, routes, trips, rules] = await Promise.all([
+    db.query.zones.findMany({
+      where: eq(schema.zones.active, true),
+      orderBy: [asc(schema.zones.sortOrder)],
+      columns: { id: true, name: true },
+    }),
+    db.query.routePrices.findMany({ where: eq(schema.routePrices.active, true) }),
+    db.query.emptyTrips.findMany({
+      where: and(
+        eq(schema.emptyTrips.driverId, driverId),
+        or(inArray(schema.emptyTrips.status, ["OPEN", "BOOKED"]), gte(schema.emptyTrips.updatedAt, new Date(nowMs() - 7 * 86400_000))),
+      ),
+      orderBy: [desc(schema.emptyTrips.departFrom)],
+      limit: 20,
+      with: { originZone: true, destinationZone: true, vehicle: { columns: { licensePlate: true } } },
+    }),
+    getSetting("booking_rules"),
+  ]);
+  const prices = Object.fromEntries(routes.map((r) => [`${r.originZoneId}|${r.destinationZoneId}|${r.vehicleType}`, r.basePrice]));
+  return { zones, prices, trips, rules };
 }

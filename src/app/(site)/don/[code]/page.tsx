@@ -290,6 +290,28 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/do
         </section>
       )}
 
+      {s !== "CANCELLED" && order.refundAmount > 0 && (
+        <section className="grid gap-3 rounded-2xl border bg-background p-4 text-sm">
+          <p className="font-medium">Bạn đã chuyển dư</p>
+          {refundLeft <= 0 ? (
+            <p className="flex items-center gap-2 font-medium text-emerald-700">
+              <CircleCheck className="size-4" /> HTX đã hoàn {formatVnd(order.refundedAmount)}
+              {order.refundedAt ? ` lúc ${formatDateTime(order.refundedAt)}` : ""}.
+            </p>
+          ) : (
+            <>
+              <p>
+                HTX đã nhận {formatVnd(order.amountPaid)}, nhiều hơn số cần thanh toán. HTX sẽ hoàn cho bạn <b>{formatVnd(refundLeft)}</b>
+                {order.refundAccount
+                  ? ` vào tài khoản ${order.refundAccount.bankName} ${order.refundAccount.accountNumber}.`
+                  : ". Vui lòng nhập tài khoản nhận tiền:"}
+              </p>
+              <RefundAccountForm code={order.code} token={token} current={order.refundAccount} />
+            </>
+          )}
+        </section>
+      )}
+
       {s === "CANCELLED" && (
         <section className="rounded-2xl border bg-background p-4">
           <p className="flex items-center gap-2 font-medium">
