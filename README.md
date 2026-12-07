@@ -18,6 +18,8 @@ npm run dev
 
 Trang quản trị: `/admin` (đăng nhập bằng ADMIN_EMAIL / ADMIN_PASSWORD).
 
+Triển khai: xem [docs/huong-dan-trien-khai.md](docs/huong-dan-trien-khai.md).
+
 ## Lộ trình
 
 - [x] **GĐ 0** – Lược đồ dữ liệu, đăng nhập admin, quản lý tài xế, xe, vùng & bảng giá, cài đặt công ty / VietQR / luật đặt xe.
