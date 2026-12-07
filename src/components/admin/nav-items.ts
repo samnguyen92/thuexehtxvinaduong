@@ -1,0 +1,11 @@
+import { Car, ClipboardList, Settings, Tags, Users, type LucideIcon } from "lucide-react";
+
+export type NavItem = { href: string; label: string; icon: LucideIcon };
+
+export const NAV_ITEMS: NavItem[] = [
+  { href: "/admin/don-hang", label: "Đơn đặt xe", icon: ClipboardList },
+  { href: "/admin/tai-xe", label: "Tài xế", icon: Users },
+  { href: "/admin/xe", label: "Xe", icon: Car },
+  { href: "/admin/bang-gia", label: "Vùng & bảng giá", icon: Tags },
+  { href: "/admin/cai-dat", label: "Cài đặt", icon: Settings },
+];

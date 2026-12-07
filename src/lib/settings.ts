@@ -1,0 +1,67 @@
+import "server-only";
+import { eq } from "drizzle-orm";
+import { z } from "zod";
+import { db, schema } from "@/db";
+
+/** Thông tin pháp lý hiển thị trên website, trang đơn và chứng từ PDF. */
+export const CompanySchema = z.object({
+  name: z.string().trim().default("Hợp tác xã Vận tải Vinaduong"),
+  shortName: z.string().trim().default("HTX Vinaduong"),
+  taxCode: z.string().trim().default(""),
+  transportLicense: z.string().trim().default(""), // số giấy phép kinh doanh vận tải
+  address: z.string().trim().default(""),
+  hotline: z.string().trim().default(""),
+  email: z.string().trim().default(""),
+  zaloOaUrl: z.string().trim().default(""),
+});
+
+/** Tài khoản nhận cọc/thanh toán qua VietQR. */
+export const BankSchema = z.object({
+  bankBin: z.string().trim().default(""), // mã BIN ngân hàng theo Napas, vd 970436 (Vietcombank)
+  bankName: z.string().trim().default(""),
+  accountNumber: z.string().trim().default(""),
+  accountName: z.string().trim().default(""),
+});
+
+/** Luật đặt xe. Tiền tính bằng đồng. */
+export const BookingRulesSchema = z.object({
+  feePercent: z.number().int().min(0).max(50).default(10),
+  /** Khách được trả giá thấp hơn giá tham khảo tối đa bao nhiêu. */
+  maxDiscount: z.number().int().min(0).default(200_000),
+  /** Hạn thanh toán sau khi tài xế nhận đơn (phút). */
+  paymentTimeoutMinutes: z.number().int().min(5).default(30),
+  /** Sau bao lâu chưa có tài xế thì nhắc khách tăng giá (phút). */
+  noDriverRemindMinutes: z.number().int().min(5).default(30),
+  /** Huỷ trước giờ đón ít nhất bao nhiêu giờ thì được hoàn cọc. */
+  freeCancelHours: z.number().int().min(0).default(24),
+  /** Đặt trước giờ đón tối thiểu (giờ). */
+  minLeadHours: z.number().min(0).default(2),
+});
+
+const SETTINGS = {
+  company: CompanySchema,
+  bank: BankSchema,
+  booking_rules: BookingRulesSchema,
+} as const;
+
+type SettingKey = keyof typeof SETTINGS;
+type SettingValue<K extends SettingKey> = z.infer<(typeof SETTINGS)[K]>;
+
+export type Company = SettingValue<"company">;
+export type Bank = SettingValue<"bank">;
+export type BookingRules = SettingValue<"booking_rules">;
+
+export async function getSetting<K extends SettingKey>(key: K): Promise<SettingValue<K>> {
+  const row = await db.query.settings.findFirst({ where: eq(schema.settings.key, key) });
+  const parsed = SETTINGS[key].safeParse(row?.value ?? {});
+  // Dữ liệu hỏng: quay về mặc định thay vì làm sập trang.
+  return (parsed.success ? parsed.data : SETTINGS[key].parse({})) as SettingValue<K>;
+}
+
+export async function saveSetting<K extends SettingKey>(key: K, value: SettingValue<K>) {
+  const data = SETTINGS[key].parse(value);
+  await db
+    .insert(schema.settings)
+    .values({ key, value: data })
+    .onConflictDoUpdate({ target: schema.settings.key, set: { value: data } });
+}

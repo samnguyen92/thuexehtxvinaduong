@@ -1,0 +1,42 @@
+import type { LedgerKind, OrderStatus, PaymentMode, VehicleType } from "@/db/schema";
+
+export const VEHICLE_TYPES: VehicleType[] = ["4_SEAT", "7_SEAT", "9_LIMOUSINE"];
+
+export const VEHICLE_LABELS: Record<VehicleType, string> = {
+  "4_SEAT": "Xe 4 chỗ",
+  "7_SEAT": "Xe 7 chỗ",
+  "9_LIMOUSINE": "Limousine 9 chỗ",
+};
+
+export const VEHICLE_SEATS: Record<VehicleType, number> = {
+  "4_SEAT": 4,
+  "7_SEAT": 7,
+  "9_LIMOUSINE": 9,
+};
+
+export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
+  PENDING_DRIVER: "Chờ tài xế",
+  DRIVER_ASSIGNED: "Chờ thanh toán",
+  CONFIRMED: "Đã xác nhận",
+  IN_PROGRESS: "Đang chạy",
+  COMPLETED: "Hoàn thành",
+  CANCELLED: "Đã huỷ",
+};
+
+export const PAYMENT_MODE_LABELS: Record<PaymentMode, string> = {
+  DEPOSIT: "Đặt cọc",
+  FULL: "Thanh toán toàn bộ",
+};
+
+export const LEDGER_KIND_LABELS: Record<LedgerKind, string> = {
+  PENALTY: "Phạt huỷ chuyến",
+  FEE: "Phí nền tảng",
+  PAYOUT: "HTX trả tài xế",
+  SETTLEMENT: "Thanh toán công nợ",
+  ADJUST: "Điều chỉnh",
+};
+
+const vnd = new Intl.NumberFormat("vi-VN");
+export function formatVnd(n: number) {
+  return `${vnd.format(n)}đ`;
+}

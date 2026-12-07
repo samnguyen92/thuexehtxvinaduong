@@ -1,0 +1,128 @@
+import type { Metadata } from "next";
+import type { ReactNode } from "react";
+import { PageHeader } from "@/components/page-header";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
+import { BANKS } from "@/lib/banks";
+import { getSetting } from "@/lib/settings";
+import { saveBank, saveCompany, saveRules } from "./actions";
+import { SettingsForm } from "./settings-form";
+
+export const metadata: Metadata = { title: "Cài đặt" };
+
+function Field({
+  label,
+  hint,
+  wide,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  wide?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <label className={wide ? "grid gap-1.5 sm:col-span-2" : "grid gap-1.5"}>
+      <span className="text-sm font-medium">{label}</span>
+      {children}
+      {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
+    </label>
+  );
+}
+
+export default async function SettingsPage() {
+  const [company, bank, rules] = await Promise.all([
+    getSetting("company"),
+    getSetting("bank"),
+    getSetting("booking_rules"),
+  ]);
+  const missing = !company.taxCode || !company.transportLicense || !bank.accountNumber;
+
+  return (
+    <>
+      <PageHeader title="Cài đặt" description="Thông tin pháp lý, tài khoản nhận tiền và luật đặt xe." />
+      {missing && (
+        <p className="mb-6 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          Chưa đủ mã số thuế, số giấy phép kinh doanh vận tải hoặc tài khoản nhận tiền. Khách sẽ chưa
+          thanh toán được và hợp đồng sẽ thiếu thông tin.
+        </p>
+      )}
+      <div className="grid min-w-0 grid-cols-1 gap-6">
+        <SettingsForm
+          title="Thông tin công ty"
+          description="Hiển thị ở chân trang, trang đơn và hợp đồng vận chuyển để khách tin tưởng."
+          action={saveCompany}
+        >
+          <Field label="Tên đầy đủ" wide>
+            <Input name="name" defaultValue={company.name} required />
+          </Field>
+          <Field label="Tên ngắn">
+            <Input name="shortName" defaultValue={company.shortName} />
+          </Field>
+          <Field label="Mã số thuế">
+            <Input name="taxCode" defaultValue={company.taxCode} />
+          </Field>
+          <Field label="Số giấy phép kinh doanh vận tải">
+            <Input name="transportLicense" defaultValue={company.transportLicense} />
+          </Field>
+          <Field label="Hotline">
+            <Input name="hotline" type="tel" defaultValue={company.hotline} />
+          </Field>
+          <Field label="Địa chỉ" wide>
+            <Input name="address" defaultValue={company.address} />
+          </Field>
+          <Field label="Email">
+            <Input name="email" type="email" defaultValue={company.email} />
+          </Field>
+          <Field label="Link Zalo OA" hint="vd https://zalo.me/xxxxxxxx">
+            <Input name="zaloOaUrl" type="url" defaultValue={company.zaloOaUrl} />
+          </Field>
+        </SettingsForm>
+
+        <SettingsForm
+          title="Tài khoản nhận tiền (VietQR)"
+          description="Khách quét mã VietQR để chuyển cọc hoặc thanh toán toàn bộ vào tài khoản này."
+          action={saveBank}
+        >
+          <Field label="Ngân hàng">
+            <NativeSelect name="bankBin" defaultValue={bank.bankBin}>
+              <option value="">Chọn ngân hàng</option>
+              {BANKS.map((b) => (
+                <option key={b.bin} value={b.bin}>
+                  {b.name}
+                </option>
+              ))}
+            </NativeSelect>
+          </Field>
+          <Field label="Số tài khoản">
+            <Input name="accountNumber" inputMode="numeric" defaultValue={bank.accountNumber} />
+          </Field>
+          <Field label="Tên chủ tài khoản" wide>
+            <Input name="accountName" defaultValue={bank.accountName} placeholder="HTX VAN TAI VINADUONG" />
+          </Field>
+        </SettingsForm>
+
+        <SettingsForm title="Luật đặt xe" action={saveRules}>
+          <Field label="Phí nền tảng HTX (%)" hint="Tính trên giá chốt. Cũng là mức cọc tối thiểu.">
+            <Input name="feePercent" inputMode="numeric" defaultValue={rules.feePercent} />
+          </Field>
+          <Field label="Khách được trả giá thấp hơn tối đa (đồng)">
+            <Input name="maxDiscount" inputMode="numeric" defaultValue={rules.maxDiscount} />
+          </Field>
+          <Field label="Hạn thanh toán sau khi tài xế nhận (phút)">
+            <Input name="paymentTimeoutMinutes" inputMode="numeric" defaultValue={rules.paymentTimeoutMinutes} />
+          </Field>
+          <Field label="Nhắc khách tăng giá sau (phút)" hint="Khi chưa có tài xế nhận đơn.">
+            <Input name="noDriverRemindMinutes" inputMode="numeric" defaultValue={rules.noDriverRemindMinutes} />
+          </Field>
+          <Field label="Huỷ miễn phí trước giờ đón (giờ)" hint="Huỷ muộn hơn mốc này thì mất cọc.">
+            <Input name="freeCancelHours" inputMode="numeric" defaultValue={rules.freeCancelHours} />
+          </Field>
+          <Field label="Đặt trước giờ đón tối thiểu (giờ)">
+            <Input name="minLeadHours" inputMode="decimal" defaultValue={rules.minLeadHours} />
+          </Field>
+        </SettingsForm>
+      </div>
+    </>
+  );
+}

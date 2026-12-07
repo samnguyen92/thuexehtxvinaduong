@@ -1,0 +1,281 @@
+import {
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+const id = () => uuid("id").primaryKey().defaultRandom();
+const createdAt = () =>
+  timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+const updatedAt = () =>
+  timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date());
+
+// ---------- Enums ----------
+
+export const vehicleType = pgEnum("vehicle_type", ["4_SEAT", "7_SEAT", "9_LIMOUSINE"]);
+export const activeStatus = pgEnum("active_status", ["ACTIVE", "SUSPENDED"]);
+
+/**
+ * PENDING_DRIVER: chờ tài xế nhận · DRIVER_ASSIGNED: đã có tài xế, chờ khách thanh toán
+ * CONFIRMED: đã cọc/thanh toán, đã chia SĐT · IN_PROGRESS: đang chạy
+ * COMPLETED: hoàn thành · CANCELLED: đã huỷ
+ */
+export const orderStatus = pgEnum("order_status", [
+  "PENDING_DRIVER",
+  "DRIVER_ASSIGNED",
+  "CONFIRMED",
+  "IN_PROGRESS",
+  "COMPLETED",
+  "CANCELLED",
+]);
+/** DEPOSIT: cọc theo % phí nền tảng · FULL: thanh toán toàn bộ cho HTX. */
+export const paymentMode = pgEnum("payment_mode", ["DEPOSIT", "FULL"]);
+export const orderSource = pgEnum("order_source", ["WEB", "ZALO", "ADMIN"]);
+export const actorType = pgEnum("actor_type", ["CUSTOMER", "DRIVER", "ADMIN", "SYSTEM"]);
+export const paymentDirection = pgEnum("payment_direction", ["IN", "REFUND"]);
+export const paymentMethod = pgEnum("payment_method", ["VIETQR", "CASH", "OTHER"]);
+/**
+ * Sổ công nợ tài xế. amount > 0: tài xế nợ HTX; amount < 0: HTX nợ tài xế.
+ * PENALTY: phạt huỷ chuyến · FEE: phí nền tảng chưa thu · PAYOUT: HTX phải trả tài xế (khách trả toàn bộ cho HTX)
+ * SETTLEMENT: đã thanh toán công nợ (bù trừ) · ADJUST: điều chỉnh tay.
+ */
+export const ledgerKind = pgEnum("ledger_kind", ["PENALTY", "FEE", "PAYOUT", "SETTLEMENT", "ADJUST"]);
+
+export type VehicleType = (typeof vehicleType.enumValues)[number];
+export type OrderStatus = (typeof orderStatus.enumValues)[number];
+export type PaymentMode = (typeof paymentMode.enumValues)[number];
+export type LedgerKind = (typeof ledgerKind.enumValues)[number];
+
+// ---------- Quản trị ----------
+
+export const users = pgTable("users", {
+  id: id(),
+  email: text().notNull().unique(),
+  name: text().notNull(),
+  passwordHash: text().notNull(),
+  active: boolean().notNull().default(true),
+  lastLoginAt: timestamp({ withTimezone: true }),
+  createdAt: createdAt(),
+});
+
+/** Cấu hình dạng key → JSON (thông tin công ty, tài khoản nhận tiền, luật đặt xe...). */
+export const settings = pgTable("settings", {
+  key: text().primaryKey(),
+  value: jsonb().notNull(),
+  updatedAt: updatedAt(),
+});
+
+// ---------- Vùng & bảng giá ----------
+
+export const zones = pgTable("zones", {
+  id: id(),
+  code: text().notNull().unique(), // vd: HCM, VUNG_TAU
+  name: text().notNull(), // vd: TP. Hồ Chí Minh
+  province: text(),
+  sortOrder: integer().notNull().default(0),
+  active: boolean().notNull().default(true),
+  createdAt: createdAt(),
+});
+
+/** Giá trọn gói một chiều theo cặp vùng (có hướng) và hạng xe. */
+export const routePrices = pgTable(
+  "route_prices",
+  {
+    id: id(),
+    originZoneId: uuid()
+      .notNull()
+      .references(() => zones.id, { onDelete: "cascade" }),
+    destinationZoneId: uuid()
+      .notNull()
+      .references(() => zones.id, { onDelete: "cascade" }),
+    vehicleType: vehicleType().notNull(),
+    basePrice: integer().notNull(),
+    distanceKm: integer(),
+    durationMinutes: integer(),
+    active: boolean().notNull().default(true),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("route_prices_route_vehicle").on(t.originZoneId, t.destinationZoneId, t.vehicleType)],
+);
+
+// ---------- Tài xế & xe ----------
+
+export const drivers = pgTable("drivers", {
+  id: id(),
+  fullName: text().notNull(),
+  phone: text().notNull().unique(),
+  zaloUserId: text().unique(),
+  licenseNumber: text(), // số GPLX
+  status: activeStatus().notNull().default("ACTIVE"),
+  /** Mã đăng nhập trang tài xế (bcrypt). Admin cấp. */
+  pinHash: text(),
+  note: text(),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+/** Xe của HTX. Tài xế không gắn cố định với xe: chọn xe khi nhận đơn. */
+export const vehicles = pgTable("vehicles", {
+  id: id(),
+  licensePlate: text().notNull().unique(),
+  vehicleType: vehicleType().notNull(),
+  model: text(), // vd: Toyota Innova
+  color: text(),
+  year: integer(),
+  badgeNumber: text(), // số phù hiệu xe hợp đồng
+  photos: jsonb().$type<string[]>().notNull().default([]),
+  status: activeStatus().notNull().default("ACTIVE"),
+  note: text(),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+// ---------- Khách & đơn ----------
+
+export const customers = pgTable("customers", {
+  id: id(),
+  fullName: text().notNull(),
+  phone: text().notNull().unique(),
+  zaloUserId: text().unique(),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const orders = pgTable(
+  "orders",
+  {
+    id: id(),
+    code: text().notNull().unique(), // vd: TX261208001 (không dấu để dùng làm nội dung chuyển khoản)
+    /** Khoá bí mật trong link theo dõi đơn /don/[code]?t=... */
+    trackingToken: text().notNull(),
+    source: orderSource().notNull().default("WEB"),
+    status: orderStatus().notNull().default("PENDING_DRIVER"),
+
+    customerId: uuid()
+      .notNull()
+      .references(() => customers.id),
+    driverId: uuid().references(() => drivers.id),
+    vehicleId: uuid().references(() => vehicles.id),
+
+    originZoneId: uuid()
+      .notNull()
+      .references(() => zones.id),
+    destinationZoneId: uuid()
+      .notNull()
+      .references(() => zones.id),
+    pickupAddress: text().notNull(),
+    dropoffAddress: text().notNull(),
+    pickupTime: timestamp({ withTimezone: true }).notNull(),
+    vehicleType: vehicleType().notNull(),
+    passengerCount: integer().notNull().default(1),
+    note: text(),
+
+    /** Giá tham khảo từ bảng giá lúc đặt. */
+    referencePrice: integer().notNull(),
+    /** Giá khách chốt (có thể thấp hơn giá tham khảo khi trả giá). */
+    totalPrice: integer().notNull(),
+    feePercent: integer().notNull(),
+    platformFee: integer().notNull(),
+    driverNetIncome: integer().notNull(),
+    paymentMode: paymentMode().notNull().default("DEPOSIT"),
+    /** Số tiền khách cần chuyển cho HTX (cọc hoặc toàn bộ). */
+    amountDue: integer().notNull(),
+    amountPaid: integer().notNull().default(0),
+
+    assignedAt: timestamp({ withTimezone: true }),
+    paymentDeadline: timestamp({ withTimezone: true }),
+    confirmedAt: timestamp({ withTimezone: true }),
+    startedAt: timestamp({ withTimezone: true }),
+    completedAt: timestamp({ withTimezone: true }),
+    cancelledAt: timestamp({ withTimezone: true }),
+    cancelledBy: actorType(),
+    cancelReason: text(),
+    /** Lần nhắc gần nhất (khách tăng giá / admin) khi chưa có tài xế. */
+    remindedAt: timestamp({ withTimezone: true }),
+    contractNumber: text(),
+    /** Băm IP người đặt, dùng chống spam. */
+    ipHash: text(),
+
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("orders_status_pickup").on(t.status, t.pickupTime),
+    index("orders_customer").on(t.customerId),
+    index("orders_driver").on(t.driverId),
+  ],
+);
+
+/** Lịch sử đơn: đổi trạng thái, thanh toán, ghi chú. */
+export const orderEvents = pgTable(
+  "order_events",
+  {
+    id: id(),
+    orderId: uuid()
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    type: text().notNull(), // vd: created, assigned, paid, cancelled, note
+    fromStatus: orderStatus(),
+    toStatus: orderStatus(),
+    actor: actorType().notNull(),
+    actorId: uuid(),
+    data: jsonb().$type<Record<string, unknown>>(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("order_events_order").on(t.orderId, t.createdAt)],
+);
+
+/** Tiền vào/ra của từng đơn (để đối soát và hoàn cọc). */
+export const payments = pgTable(
+  "payments",
+  {
+    id: id(),
+    orderId: uuid()
+      .notNull()
+      .references(() => orders.id),
+    direction: paymentDirection().notNull().default("IN"),
+    method: paymentMethod().notNull().default("VIETQR"),
+    amount: integer().notNull(),
+    /** Mã giao dịch ngân hàng / Sepay (chống ghi trùng). */
+    reference: text().unique(),
+    note: text(),
+    confirmedBy: uuid().references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index("payments_order").on(t.orderId)],
+);
+
+/** Công nợ tài xế ↔ HTX. */
+export const driverLedger = pgTable(
+  "driver_ledger",
+  {
+    id: id(),
+    driverId: uuid()
+      .notNull()
+      .references(() => drivers.id),
+    orderId: uuid().references(() => orders.id),
+    kind: ledgerKind().notNull(),
+    amount: integer().notNull(),
+    note: text(),
+    createdBy: uuid().references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index("driver_ledger_driver").on(t.driverId, t.createdAt)],
+);
+
+/** Chống xử lý trùng webhook (Zalo, Sepay...). */
+export const webhookEvents = pgTable("webhook_events", {
+  eventId: text().primaryKey(),
+  source: text().notNull(),
+  createdAt: createdAt(),
+});
