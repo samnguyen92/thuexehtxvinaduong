@@ -36,7 +36,7 @@ openssl rand -hex 24
 
 1. [supabase.com/dashboard](https://supabase.com/dashboard) → **New project**.
    - **Name:** `thuexe-vinaduong`
-   - **Region:** **Southeast Asia (Singapore)**, cùng khu vực với Vercel `sin1` để trang nhanh.
+   - **Region:** **Northeast Asia (Tokyo)**, cùng khu vực với máy chủ Vercel `hnd1` đặt trong `vercel.json` để trang nhanh.
    - **Database password:** chỉ dùng chữ và số (khỏi phải mã hoá ký tự đặc biệt). Lưu lại.
 2. Khi project tạo xong, bấm **Connect** ở đầu trang, sao chép hai chuỗi (thay `[YOUR-PASSWORD]` bằng mật khẩu):
    - **Transaction pooler** (cổng `6543`) → `DATABASE_URL`
@@ -80,7 +80,7 @@ Kết quả mong đợi: `✓ Đã chạy migration`, `✓ Đã tạo admin`, `�
 
    Không cần `DIRECT_URL`, `ADMIN_*` trên Vercel.
 4. Bấm **Deploy**. Trang chủ được dựng sẵn lúc build nên build cần kết nối được CSDL: nếu build lỗi kết nối, kiểm tra lại `DATABASE_URL`.
-5. Vùng máy chủ đã đặt sẵn là Singapore (`sin1`) trong `vercel.json`.
+5. Vùng máy chủ đã đặt sẵn là Tokyo (`hnd1`) trong `vercel.json`, cùng vùng với Supabase. Nếu sau này chuyển Supabase sang vùng khác, đổi `regions` cho khớp.
 
 ## 5. Gắn tên miền thuexe.vinaduong.com
 
