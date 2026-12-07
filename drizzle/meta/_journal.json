@@ -22,6 +22,13 @@
       "when": 1796677422668,
       "tag": "0002_driver_pin_lock",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796680874791,
+      "tag": "0003_zalo_oa",
+      "breakpoints": true
     }
   ]
 }

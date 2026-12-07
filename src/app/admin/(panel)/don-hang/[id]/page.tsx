@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { db, schema } from "@/db";
 import { ORDER_STATUS_LABELS, PAYMENT_MODE_LABELS, VEHICLE_LABELS, formatVnd } from "@/lib/labels";
 import { expireOverdueOrders, loadOrder } from "@/lib/orders";
+import { ZALO_KIND_LABELS } from "@/lib/zalo/notify";
 import { formatPhone } from "@/lib/phone";
 import { getSetting } from "@/lib/settings";
 import { driverShareText } from "@/lib/share-text";
@@ -67,7 +68,8 @@ export default async function OrderDetailPage({ params }: PageProps<"/admin/don-
   const order = await loadOrder({ id });
   if (!order) notFound();
 
-  const [events, payments, drivers, vehicles, rules] = await Promise.all([
+  const [zaloMessages, events, payments, drivers, vehicles, rules] = await Promise.all([
+    db.query.zaloMessages.findMany({ where: eq(schema.zaloMessages.orderId, id), orderBy: [desc(schema.zaloMessages.createdAt)] }),
     db.query.orderEvents.findMany({ where: eq(schema.orderEvents.orderId, id), orderBy: [desc(schema.orderEvents.createdAt)] }),
     db.query.payments.findMany({ where: eq(schema.payments.orderId, id), orderBy: [asc(schema.payments.createdAt)] }),
     db.query.drivers.findMany({
@@ -223,6 +225,33 @@ export default async function OrderDetailPage({ params }: PageProps<"/admin/don-
                 </li>
               ))}
             </ol>
+          </section>
+
+          <section className="rounded-xl border bg-background p-4">
+            <h2 className="mb-1 font-medium">Tin Zalo</h2>
+            <p className="mb-3 text-xs text-muted-foreground">
+              {order.zaloUserId ? "Khách đã bật thông báo Zalo." : "Khách chưa liên kết Zalo cho đơn này."}
+            </p>
+            {zaloMessages.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Chưa gửi tin nào.</p>
+            ) : (
+              <ul className="grid gap-2 text-sm">
+                {zaloMessages.map((m) => (
+                  <li key={m.id} title={m.text}>
+                    <p>
+                      <span className="font-medium">{ZALO_KIND_LABELS[m.kind] ?? m.kind}</span>
+                      {" → "}
+                      {m.recipientType === "ORDER" ? "khách" : m.recipientType === "DRIVER" ? "tài xế" : "admin"}
+                      {m.status !== "sent" && <span className="text-destructive"> · {m.status === "skipped" ? "bỏ qua" : "lỗi"}</span>}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {formatDateTime(m.createdAt)}
+                      {m.error ? ` · ${m.error}` : ""}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
           </section>
         </div>
       </div>

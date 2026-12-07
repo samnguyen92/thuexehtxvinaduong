@@ -97,7 +97,7 @@ Kết quả mong đợi: `✓ Đã chạy migration`, `✓ Đã tạo admin`, `�
 
 ## 6. Tác vụ định kỳ (huỷ đơn quá hạn)
 
-`vercel.json` đã có cron chạy mỗi ngày một lần (giới hạn của gói Hobby). Để đơn quá hạn thanh toán được huỷ đúng giờ, thêm cron ngoài chạy **mỗi 5 phút**:
+`vercel.json` đã có cron chạy mỗi ngày một lần (giới hạn của gói Hobby). Để đơn quá hạn thanh toán được huỷ đúng giờ và tin Zalo nhắc tăng giá / nhắc chuyến gửi kịp, thêm cron ngoài chạy **mỗi 5 phút**:
 
 1. [cron-job.org](https://cron-job.org) → tạo tài khoản → **Create cronjob**.
 2. URL: `https://thuexe.vinaduong.com/api/cron/tick?key=<CRON_SECRET>`
@@ -124,6 +124,7 @@ Không có cron thì việc huỷ vẫn chạy mỗi khi có người mở trang
 4. **Vùng & bảng giá:** duyệt lại giá ước tính, sửa theo giá HTX muốn.
 5. **Xe:** nhập xe của HTX kèm biển số và **số phù hiệu** (in vào hợp đồng).
 6. **Tài xế:** nhập tài xế, đặt mã 6 số cho từng người, gửi cho họ link `https://thuexe.vinaduong.com/tai-xe`.
+7. **Zalo OA:** kết nối OA để tự báo đơn cho tài xế và khách, xem [huong-dan-zalo-oa.md](huong-dan-zalo-oa.md).
 
 ## 9. Chạy thử trước khi mở cho khách
 

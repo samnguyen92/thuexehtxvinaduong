@@ -16,6 +16,11 @@ import { formatDateTime, timeAgo, nowMs } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { driverLogout } from "./dang-nhap/actions";
 import { AdvanceButton, ClaimButton } from "./driver-controls";
+import { ZaloLinkCard } from "@/components/zalo-link-card";
+import { getSetting } from "@/lib/settings";
+import { getZalo, oaChatUrl, zaloReady } from "@/lib/zalo/client";
+import { ensureLinkCode } from "@/lib/zalo/link";
+import { ZALO_WINDOW_MS } from "@/lib/zalo/notify";
 
 export const metadata: Metadata = { title: "Nhận đơn", robots: { index: false, follow: false } };
 
@@ -49,6 +54,21 @@ export default async function DriverHome({ searchParams }: PageProps<"/tai-xe">)
       columns: { id: true, licensePlate: true, model: true, vehicleType: true },
     }),
   ]);
+  // Liên kết Zalo để nhận báo đơn mới; nhắc khi sắp hết 7 ngày Zalo cho phép OA nhắn.
+  const zalo = await getZalo();
+  let zaloCard: { code: string; oaUrl: string } | null = null;
+  let zaloExpiring = false;
+  if (zaloReady(zalo)) {
+    const oaUrl = oaChatUrl(zalo, (await getSetting("company")).zaloOaUrl);
+    if (!driver.zaloUserId) {
+      zaloCard = { code: await ensureLinkCode("DRIVER", driver.id), oaUrl };
+    } else {
+      const contact = await db.query.zaloContacts.findFirst({ where: eq(schema.zaloContacts.zaloUserId, driver.zaloUserId) });
+      const last = contact?.lastInteractionAt?.getTime() ?? 0;
+      zaloExpiring = nowMs() - last > ZALO_WINDOW_MS - 86400_000;
+      if (zaloExpiring) zaloCard = { code: "DON", oaUrl };
+    }
+  }
   const activeMine = mine.filter((o) => ["DRIVER_ASSIGNED", "CONFIRMED", "IN_PROGRESS"].includes(o.status)).length;
   const list = tab === "open" ? open : mine;
 
@@ -90,6 +110,16 @@ export default async function DriverHome({ searchParams }: PageProps<"/tai-xe">)
       </header>
 
       <main className="mx-auto grid max-w-xl gap-3 px-4 py-4">
+        {zaloCard &&
+          (zaloExpiring ? (
+            <ZaloLinkCard code="DON" oaUrl={zaloCard.oaUrl} title="Nhắn OA để tiếp tục nhận đơn qua Zalo">
+              Zalo chỉ cho OA nhắn bạn trong 7 ngày kể từ tin nhắn cuối của bạn.
+            </ZaloLinkCard>
+          ) : (
+            <ZaloLinkCard code={zaloCard.code} oaUrl={zaloCard.oaUrl} title="Nhận báo đơn mới qua Zalo">
+              Liên kết một lần, có đơn mới là Zalo báo ngay.
+            </ZaloLinkCard>
+          ))}
         {list.length === 0 && (
           <p className="rounded-xl border border-dashed bg-background p-8 text-center text-sm text-muted-foreground">
             {tab === "open" ? "Chưa có đơn mới. Trang tự cập nhật mỗi 20 giây." : "Bạn chưa có chuyến nào trong 7 ngày qua."}

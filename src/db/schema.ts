@@ -56,6 +56,7 @@ export type VehicleType = (typeof vehicleType.enumValues)[number];
 export type OrderStatus = (typeof orderStatus.enumValues)[number];
 export type PaymentMode = (typeof paymentMode.enumValues)[number];
 export type LedgerKind = (typeof ledgerKind.enumValues)[number];
+export type ZaloTarget = "ORDER" | "DRIVER" | "ADMIN";
 
 // ---------- Quản trị ----------
 
@@ -65,6 +66,8 @@ export const users = pgTable("users", {
   name: text().notNull(),
   passwordHash: text().notNull(),
   active: boolean().notNull().default(true),
+  /** Zalo của admin (liên kết qua OA) để nhận báo đơn mới, đơn chờ lâu. */
+  zaloUserId: text().unique(),
   lastLoginAt: timestamp({ withTimezone: true }),
   createdAt: createdAt(),
 });
@@ -206,6 +209,10 @@ export const orders = pgTable(
     cancelReason: text(),
     /** Lần nhắc gần nhất (khách tăng giá / admin) khi chưa có tài xế. */
     remindedAt: timestamp({ withTimezone: true }),
+    /** Zalo của khách đã liên kết với đơn này (gửi mã liên kết vào OA). */
+    zaloUserId: text(),
+    /** Đã nhắc khách/tài xế trước giờ đón. */
+    tripRemindedAt: timestamp({ withTimezone: true }),
     contractNumber: text(),
     /** Băm IP người đặt, dùng chống spam. */
     ipHash: text(),
@@ -283,6 +290,49 @@ export const webhookEvents = pgTable("webhook_events", {
   source: text().notNull(),
   createdAt: createdAt(),
 });
+
+// ---------- Zalo OA ----------
+
+/** Người dùng Zalo đã nhắn/quan tâm OA. Zalo chỉ cho OA nhắn lại trong 7 ngày kể từ lần tương tác cuối. */
+export const zaloContacts = pgTable("zalo_contacts", {
+  zaloUserId: text().primaryKey(),
+  displayName: text(),
+  followed: boolean().notNull().default(false),
+  lastInteractionAt: timestamp({ withTimezone: true }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+/** Mã liên kết Zalo: khách/tài xế/admin gửi mã này vào OA để nhận thông báo. */
+export const zaloLinkCodes = pgTable(
+  "zalo_link_codes",
+  {
+    code: text().primaryKey(),
+    targetType: text().$type<ZaloTarget>().notNull(),
+    targetId: uuid().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("zalo_link_codes_target").on(t.targetType, t.targetId)],
+);
+
+/** Nhật ký tin Zalo OA đã gửi (để admin kiểm tra ai đã nhận thông báo gì). */
+export const zaloMessages = pgTable(
+  "zalo_messages",
+  {
+    id: id(),
+    orderId: uuid().references(() => orders.id, { onDelete: "cascade" }),
+    recipientType: text().$type<ZaloTarget>().notNull(),
+    recipientId: uuid(),
+    zaloUserId: text().notNull(),
+    kind: text().notNull(),
+    text: text().notNull(),
+    /** sent | failed | skipped */
+    status: text().$type<"sent" | "failed" | "skipped">().notNull(),
+    error: text(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("zalo_messages_order").on(t.orderId, t.createdAt), index("zalo_messages_created").on(t.createdAt)],
+);
 
 // ---------- Quan hệ (cho db.query ... with) ----------
 

@@ -6,6 +6,14 @@ import type { OrderStatus, PaymentMode, VehicleType } from "@/db/schema";
 import { VEHICLE_SEATS } from "./labels";
 import { minOfferPrice, priceBreakdown } from "./pricing";
 import { getSetting } from "./settings";
+import {
+  notifyAssigned,
+  notifyCancelled,
+  notifyConfirmed,
+  notifyOrderCreated,
+  notifyPriceRaised,
+  notifyReleased,
+} from "./zalo/notify";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Actor = (typeof schema.actorType.enumValues)[number];
@@ -111,7 +119,7 @@ export async function createOrder(input: NewOrderInput): Promise<Result<{ code: 
   const token = randomBytes(16).toString("base64url");
   const money = priceBreakdown(input.offeredPrice, rules.feePercent, "DEPOSIT");
 
-  const code = await db.transaction(async (tx) => {
+  const { code, id } = await db.transaction(async (tx) => {
     const [customer] = await tx
       .insert(schema.customers)
       .values({ fullName: input.fullName, phone: input.phone })
@@ -148,8 +156,9 @@ export async function createOrder(input: NewOrderInput): Promise<Result<{ code: 
       toStatus: "PENDING_DRIVER",
       data: { referencePrice: route.basePrice, offeredPrice: input.offeredPrice },
     });
-    return code;
+    return { code, id: order.id };
   });
+  notifyOrderCreated(id);
   return { ok: true, code, token };
 }
 
@@ -162,11 +171,13 @@ export async function raisePrice(orderId: string, newPrice: number): Promise<Res
   const money = priceBreakdown(newPrice, order.feePercent, order.paymentMode);
   const [updated] = await db
     .update(schema.orders)
-    .set({ totalPrice: newPrice, ...money, remindedAt: null })
+    // Khách đã tự tăng giá: coi như đã nhắc, không nhắn nhắc tăng giá nữa.
+    .set({ totalPrice: newPrice, ...money, remindedAt: new Date() })
     .where(and(eq(schema.orders.id, orderId), eq(schema.orders.status, "PENDING_DRIVER")))
     .returning({ id: schema.orders.id });
   if (!updated) return { ok: false, error: "Đơn vừa có tài xế nhận, không đổi giá được" };
   await logEvent(db, { orderId, type: "price_raised", actor: "CUSTOMER", data: { from: order.totalPrice, to: newPrice } });
+  notifyPriceRaised(orderId);
   return { ok: true };
 }
 
@@ -228,6 +239,7 @@ export async function claimOrder(
     toStatus: "DRIVER_ASSIGNED",
     data: { driver: driver.fullName, vehicle: vehicle.licensePlate },
   });
+  notifyAssigned(orderId);
   return { ok: true };
 }
 
@@ -254,7 +266,7 @@ export async function recordPayment(
   p: { amount: number; method: "VIETQR" | "CASH" | "OTHER"; reference: string | null; note: string | null },
   adminId: string | null,
 ): Promise<Result<{ confirmed: boolean }>> {
-  return db.transaction(async (tx) => {
+  const result = await db.transaction(async (tx): Promise<Result<{ confirmed: boolean }>> => {
     // Khoá dòng đơn để hai lần ghi nhận không cộng trùng.
     const [order] = await tx.select().from(schema.orders).where(eq(schema.orders.id, orderId)).for("update");
     if (!order) return { ok: false, error: "Không tìm thấy đơn" };
@@ -292,6 +304,8 @@ export async function recordPayment(
     }
     return { ok: true, confirmed: confirm };
   });
+  if (result.ok && result.confirmed) notifyConfirmed(orderId);
+  return result;
 }
 
 const NEXT: Partial<Record<OrderStatus, OrderStatus>> = {
@@ -325,6 +339,7 @@ export async function releaseDriver(orderId: string, adminId: string, reason: st
     .returning({ id: schema.orders.id });
   if (!row) return { ok: false, error: "Chỉ đổi tài xế được khi đơn đang chờ khách thanh toán" };
   await logEvent(db, { orderId, type: "released", actor: "ADMIN", actorId: adminId, fromStatus: "DRIVER_ASSIGNED", toStatus: "PENDING_DRIVER", data: { reason } });
+  notifyReleased(orderId);
   return { ok: true };
 }
 
@@ -361,6 +376,7 @@ export async function cancelOrder(
     toStatus: "CANCELLED",
     data: { reason, amountPaid: order.amountPaid, refundable },
   });
+  notifyCancelled(orderId, order.driverId);
   return { ok: true, refundable };
 }
 
@@ -381,12 +397,12 @@ export async function expireOverdueOrders() {
         lt(schema.orders.paymentDeadline, now),
       ),
     )
-    .returning({ id: schema.orders.id });
+    .returning({ id: schema.orders.id, driverId: schema.orders.driverId });
   const noDriver = await db
     .update(schema.orders)
     .set({ status: "CANCELLED", cancelledAt: now, cancelledBy: "SYSTEM", cancelReason: "Không có tài xế nhận trước giờ đón" })
     .where(and(eq(schema.orders.status, "PENDING_DRIVER"), lt(schema.orders.pickupTime, now)))
-    .returning({ id: schema.orders.id });
+    .returning({ id: schema.orders.id, driverId: schema.orders.driverId });
   const events = [
     ...unpaid.map((o) => ({ orderId: o.id, from: "DRIVER_ASSIGNED" as const, reason: "Quá hạn thanh toán" })),
     ...noDriver.map((o) => ({ orderId: o.id, from: "PENDING_DRIVER" as const, reason: "Không có tài xế nhận trước giờ đón" })),
@@ -402,6 +418,7 @@ export async function expireOverdueOrders() {
         data: { reason: e.reason },
       })),
     );
+    for (const o of [...unpaid, ...noDriver]) notifyCancelled(o.id, o.driverId);
   }
   return events.length;
 }

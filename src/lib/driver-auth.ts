@@ -11,7 +11,7 @@ export const getCurrentDriver = cache(async () => {
   if (!id) return null;
   const driver = await db.query.drivers.findFirst({
     where: eq(schema.drivers.id, id),
-    columns: { id: true, fullName: true, phone: true, status: true },
+    columns: { id: true, fullName: true, phone: true, status: true, zaloUserId: true },
   });
   return driver && driver.status === "ACTIVE" ? driver : null;
 });

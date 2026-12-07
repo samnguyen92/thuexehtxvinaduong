@@ -1,0 +1,369 @@
+import "server-only";
+import { after } from "next/server";
+import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, lte } from "drizzle-orm";
+import { db, schema } from "@/db";
+import type { ZaloTarget } from "@/db/schema";
+import { VEHICLE_LABELS, formatVnd } from "@/lib/labels";
+import { loadOrder, type FullOrder } from "@/lib/orders";
+import { formatPhone } from "@/lib/phone";
+import { getSetting } from "@/lib/settings";
+import { driverShareText } from "@/lib/share-text";
+import { formatDateTime } from "@/lib/time";
+import { getZalo, sendText, zaloReady } from "./client";
+
+/** Zalo chỉ cho OA gửi tin tư vấn trong 7 ngày kể từ lần người dùng tương tác gần nhất. */
+export const ZALO_WINDOW_MS = 7 * 86400_000;
+
+export const ZALO_KIND_LABELS: Record<string, string> = {
+  new_order: "Đơn mới",
+  price_raised: "Khách tăng giá",
+  reopened: "Đơn mở lại",
+  assigned: "Có tài xế nhận",
+  confirmed: "Đã thanh toán",
+  released: "Đổi tài xế",
+  cancelled: "Huỷ đơn",
+  remind_raise: "Nhắc tăng giá",
+  no_driver: "Chờ lâu chưa có tài xế",
+  trip_reminder: "Nhắc chuyến",
+  keepalive: "Nhắc giữ kết nối",
+  linked: "Liên kết",
+  reply: "Trả lời",
+};
+
+const appUrl = () => process.env.APP_URL ?? "";
+export const trackingUrl = (o: { code: string; trackingToken: string }) => `${appUrl()}/don/${o.code}?t=${o.trackingToken}`;
+
+type Recipient = { type: ZaloTarget; id: string | null; zaloUserId: string };
+
+/** Gửi một tin và ghi nhật ký. Không ném lỗi: thông báo hỏng không được làm hỏng nghiệp vụ. */
+export async function deliver(r: Recipient, kind: string, text: string, orderId: string | null = null) {
+  const contact = await db.query.zaloContacts.findFirst({ where: eq(schema.zaloContacts.zaloUserId, r.zaloUserId) });
+  const log = (status: "sent" | "failed" | "skipped", error?: string) =>
+    db.insert(schema.zaloMessages).values({
+      orderId,
+      recipientType: r.type,
+      recipientId: r.id,
+      zaloUserId: r.zaloUserId,
+      kind,
+      text,
+      status,
+      error: error ?? null,
+    });
+
+  const last = contact?.lastInteractionAt?.getTime() ?? 0;
+  if (Date.now() - last > ZALO_WINDOW_MS) {
+    await log("skipped", "Quá 7 ngày người nhận chưa nhắn OA, Zalo không cho gửi");
+    return false;
+  }
+  try {
+    await sendText(r.zaloUserId, text);
+    await log("sent");
+    return true;
+  } catch (e) {
+    await log("failed", e instanceof Error ? e.message.slice(0, 500) : "Lỗi không xác định");
+    return false;
+  }
+}
+
+/** Chạy việc gửi Zalo sau khi đã trả kết quả cho người dùng. */
+export function queueZalo(task: () => Promise<unknown>) {
+  after(async () => {
+    try {
+      if (!zaloReady(await getZalo())) return;
+      await task();
+    } catch (e) {
+      console.error("[zalo] Lỗi gửi thông báo:", e);
+    }
+  });
+}
+
+// ---------- Người nhận ----------
+
+async function activeDrivers(): Promise<Recipient[]> {
+  const rows = await db.query.drivers.findMany({
+    where: and(eq(schema.drivers.status, "ACTIVE"), isNotNull(schema.drivers.zaloUserId)),
+    columns: { id: true, zaloUserId: true },
+  });
+  return rows.map((d) => ({ type: "DRIVER", id: d.id, zaloUserId: d.zaloUserId! }));
+}
+
+async function admins(): Promise<Recipient[]> {
+  const rows = await db.query.users.findMany({
+    where: and(eq(schema.users.active, true), isNotNull(schema.users.zaloUserId)),
+    columns: { id: true, zaloUserId: true },
+  });
+  return rows.map((u) => ({ type: "ADMIN", id: u.id, zaloUserId: u.zaloUserId! }));
+}
+
+const customerOf = (o: FullOrder): Recipient | null =>
+  o.zaloUserId ? { type: "ORDER", id: o.id, zaloUserId: o.zaloUserId } : null;
+const driverOf = (o: FullOrder): Recipient | null =>
+  o.driver?.zaloUserId ? { type: "DRIVER", id: o.driver.id, zaloUserId: o.driver.zaloUserId } : null;
+
+async function sendAll(list: (Recipient | null)[], kind: string, text: string, orderId: string) {
+  for (const r of list) if (r) await deliver(r, kind, text, orderId);
+}
+
+// ---------- Nội dung ----------
+
+const route = (o: FullOrder) => `${o.originZone.name} → ${o.destinationZone.name}`;
+
+function forDrivers(o: FullOrder, heading?: string) {
+  const text = driverShareText({
+    code: o.code,
+    origin: o.originZone.name,
+    destination: o.destinationZone.name,
+    pickupTime: o.pickupTime,
+    vehicleType: o.vehicleType,
+    passengerCount: o.passengerCount,
+    totalPrice: o.totalPrice,
+    driverNetIncome: o.driverNetIncome,
+    pickupAddress: o.pickupAddress,
+    note: o.note,
+  });
+  return heading ? text.replace(/^🚗 ĐƠN MỚI/, heading) : text;
+}
+
+function orderSummary(o: FullOrder) {
+  return [
+    `Mã đơn ${o.code}: ${route(o)}`,
+    `Đón lúc ${formatDateTime(o.pickupTime)} · ${VEHICLE_LABELS[o.vehicleType]}`,
+    `Giá ${formatVnd(o.totalPrice)}`,
+  ].join("\n");
+}
+
+function vehicleLine(o: FullOrder) {
+  const v = o.vehicle;
+  return v ? `${v.licensePlate}${v.model ? ` (${v.model}${v.color ? `, ${v.color}` : ""})` : ""}` : "";
+}
+
+/** Tin trả lời khi khách vừa liên kết đơn. */
+export function customerLinkedText(o: FullOrder) {
+  return [
+    "Đã bật thông báo Zalo cho đơn đặt xe của bạn.",
+    orderSummary(o),
+    "Chúng tôi sẽ nhắn khi có tài xế nhận, khi nhận được tiền và trước giờ đón.",
+    `Xem đơn: ${trackingUrl(o)}`,
+  ].join("\n");
+}
+
+// ---------- Sự kiện đơn ----------
+
+export function notifyOrderCreated(orderId: string) {
+  queueZalo(async () => {
+    const o = await loadOrder({ id: orderId });
+    if (!o) return;
+    const drivers = await activeDrivers();
+    await sendAll(drivers, "new_order", forDrivers(o), o.id);
+    await sendAll(await admins(), "new_order", `Đơn mới ${o.code}\n${route(o)} · ${formatDateTime(o.pickupTime)}\nGiá ${formatVnd(o.totalPrice)} (tham khảo ${formatVnd(o.referencePrice)})\nĐã báo ${drivers.length} tài xế qua Zalo.\n${appUrl()}/admin/don-hang/${o.id}`, o.id);
+  });
+}
+
+export function notifyPriceRaised(orderId: string) {
+  queueZalo(async () => {
+    const o = await loadOrder({ id: orderId });
+    if (!o || o.status !== "PENDING_DRIVER") return;
+    await sendAll(await activeDrivers(), "price_raised", forDrivers(o, "⬆️ KHÁCH TĂNG GIÁ"), o.id);
+  });
+}
+
+export function notifyAssigned(orderId: string) {
+  queueZalo(async () => {
+    const o = await loadOrder({ id: orderId });
+    if (!o || o.status !== "DRIVER_ASSIGNED") return;
+    const deadline = o.paymentDeadline ? ` trước ${formatDateTime(o.paymentDeadline).slice(-5)}` : "";
+    await sendAll(
+      [customerOf(o)],
+      "assigned",
+      [
+        `Đã có tài xế nhận chuyến ${o.code} (${route(o)}).`,
+        `Xe: ${VEHICLE_LABELS[o.vehicleType]} ${vehicleLine(o)}`,
+        `Vui lòng chọn cọc hoặc thanh toán toàn bộ và chuyển khoản${deadline} để giữ chuyến:`,
+        trackingUrl(o),
+      ].join("\n"),
+      o.id,
+    );
+    await sendAll(await admins(), "assigned", `${o.driver?.fullName ?? "Tài xế"} đã nhận đơn ${o.code} (${route(o)}). Chờ khách chuyển khoản.`, o.id);
+  });
+}
+
+export function notifyConfirmed(orderId: string) {
+  queueZalo(async () => {
+    const o = await loadOrder({ id: orderId });
+    if (!o || o.status !== "CONFIRMED") return;
+    const remaining = o.totalPrice - o.amountPaid;
+    await sendAll(
+      [customerOf(o)],
+      "confirmed",
+      [
+        `HTX đã nhận ${formatVnd(o.amountPaid)} cho chuyến ${o.code}. Chuyến đã được xác nhận.`,
+        `Tài xế: ${o.driver?.fullName ?? ""} · ${o.driver ? formatPhone(o.driver.phone) : ""}`,
+        `Xe: ${vehicleLine(o)}`,
+        `Đón: ${formatDateTime(o.pickupTime)} tại ${o.pickupAddress}`,
+        remaining > 0 ? `Còn lại ${formatVnd(remaining)} trả tài xế khi kết thúc chuyến.` : "Bạn đã thanh toán đủ.",
+        `Hợp đồng và chi tiết: ${trackingUrl(o)}`,
+      ].join("\n"),
+      o.id,
+    );
+    await sendAll(
+      [driverOf(o)],
+      "confirmed",
+      [
+        `Khách đã thanh toán chuyến ${o.code}. Chuyến đã chốt.`,
+        `Khách: ${o.customer.fullName} · ${formatPhone(o.customer.phone)}`,
+        `Đón: ${formatDateTime(o.pickupTime)} tại ${o.pickupAddress}`,
+        `Trả: ${o.dropoffAddress}`,
+        remaining > 0 ? `Thu của khách khi xong chuyến: ${formatVnd(remaining)}` : "Khách đã trả toàn bộ cho HTX.",
+        `${appUrl()}/tai-xe?tab=cua-toi`,
+      ].join("\n"),
+      o.id,
+    );
+  });
+}
+
+export function notifyReleased(orderId: string) {
+  queueZalo(async () => {
+    const o = await loadOrder({ id: orderId });
+    if (!o || o.status !== "PENDING_DRIVER") return;
+    await sendAll(
+      [customerOf(o)],
+      "released",
+      `Tài xế trước không chạy được chuyến ${o.code}. HTX đang tìm tài xế khác cho bạn, chưa cần chuyển khoản.\n${trackingUrl(o)}`,
+      o.id,
+    );
+    await sendAll(await activeDrivers(), "reopened", forDrivers(o, "🔁 ĐƠN MỞ LẠI"), o.id);
+  });
+}
+
+export function notifyCancelled(orderId: string, driverId: string | null) {
+  queueZalo(async () => {
+    const o = await loadOrder({ id: orderId });
+    if (!o || o.status !== "CANCELLED") return;
+    const reason = o.cancelReason ? `Lý do: ${o.cancelReason}` : "";
+    await sendAll(
+      [customerOf(o)],
+      "cancelled",
+      [`Chuyến ${o.code} (${route(o)}) đã huỷ.`, reason, o.amountPaid > 0 ? "HTX sẽ liên hệ về khoản tiền đã thanh toán theo chính sách huỷ." : "", `${appUrl()}`]
+        .filter(Boolean)
+        .join("\n"),
+      o.id,
+    );
+    if (driverId && o.driver?.id === driverId) {
+      await sendAll([driverOf(o)], "cancelled", `Chuyến ${o.code} (${route(o)}, ${formatDateTime(o.pickupTime)}) đã huỷ. ${reason}`, o.id);
+    }
+    if (o.cancelledBy !== "ADMIN") {
+      await sendAll(await admins(), "cancelled", `Đơn ${o.code} đã huỷ (${o.cancelledBy === "CUSTOMER" ? "khách huỷ" : "hệ thống"}). ${reason}`, o.id);
+    }
+  });
+}
+
+// ---------- Nhắc định kỳ (cron) ----------
+
+/**
+ * - Đơn chờ quá N phút chưa có tài xế: nhắc khách tăng giá, báo admin (một lần mỗi đơn).
+ * - Chuyến đã chốt, còn dưới 24 giờ tới giờ đón: nhắc khách và tài xế.
+ * - Tài xế/admin sắp hết 7 ngày kể từ lần nhắn OA cuối: nhắc nhắn lại để không lỡ đơn.
+ */
+export async function runZaloReminders() {
+  if (!zaloReady(await getZalo())) return { remind: 0, trip: 0, keepalive: 0 };
+  const rules = await getSetting("booking_rules");
+  const now = Date.now();
+
+  const due = await db
+    .update(schema.orders)
+    .set({ remindedAt: new Date(now) })
+    .where(
+      and(
+        eq(schema.orders.status, "PENDING_DRIVER"),
+        isNull(schema.orders.remindedAt),
+        lt(schema.orders.createdAt, new Date(now - rules.noDriverRemindMinutes * 60_000)),
+        gt(schema.orders.pickupTime, new Date(now)),
+      ),
+    )
+    .returning({ id: schema.orders.id });
+  const adminList = await admins();
+  for (const { id } of due) {
+    const o = await loadOrder({ id });
+    if (!o) continue;
+    const minutes = Math.round((now - o.createdAt.getTime()) / 60_000);
+    await sendAll(
+      [customerOf(o)],
+      "remind_raise",
+      [
+        `Chuyến ${o.code} (${route(o)}) đã chờ ${minutes} phút nhưng chưa có tài xế nhận ở giá ${formatVnd(o.totalPrice)}.`,
+        o.totalPrice < o.referencePrice
+          ? `Giá tham khảo là ${formatVnd(o.referencePrice)}. Tăng giá sẽ dễ có tài xế hơn:`
+          : "Bạn có thể tăng giá để tài xế nhận nhanh hơn:",
+        trackingUrl(o),
+      ].join("\n"),
+      o.id,
+    );
+    await sendAll(adminList, "no_driver", `Đơn ${o.code} (${route(o)}, ${formatDateTime(o.pickupTime)}) chờ ${minutes} phút chưa có tài xế.\n${appUrl()}/admin/don-hang/${o.id}`, o.id);
+  }
+
+  const trips = await db
+    .update(schema.orders)
+    .set({ tripRemindedAt: new Date(now) })
+    .where(
+      and(
+        eq(schema.orders.status, "CONFIRMED"),
+        isNull(schema.orders.tripRemindedAt),
+        gt(schema.orders.pickupTime, new Date(now)),
+        lte(schema.orders.pickupTime, new Date(now + 24 * 3600_000)),
+        // Vừa xác nhận xong thì khách đã nhận đủ thông tin, không nhắc ngay.
+        lt(schema.orders.confirmedAt, new Date(now - 2 * 3600_000)),
+      ),
+    )
+    .returning({ id: schema.orders.id });
+  for (const { id } of trips) {
+    const o = await loadOrder({ id });
+    if (!o) continue;
+    await sendAll(
+      [customerOf(o)],
+      "trip_reminder",
+      `Nhắc chuyến ${o.code}: đón lúc ${formatDateTime(o.pickupTime)} tại ${o.pickupAddress}.\nTài xế ${o.driver?.fullName ?? ""} · ${o.driver ? formatPhone(o.driver.phone) : ""} · xe ${vehicleLine(o)}.\n${trackingUrl(o)}`,
+      o.id,
+    );
+    await sendAll(
+      [driverOf(o)],
+      "trip_reminder",
+      `Nhắc chuyến ${o.code}: đón lúc ${formatDateTime(o.pickupTime)} tại ${o.pickupAddress}.\nKhách ${o.customer.fullName} · ${formatPhone(o.customer.phone)}.`,
+      o.id,
+    );
+  }
+
+  return { remind: due.length, trip: trips.length, keepalive: await keepAlive(now) };
+}
+
+/** Một lần cho mỗi đợt im lặng: tài xế/admin đã 6 ngày chưa nhắn OA. */
+async function keepAlive(now: number) {
+  const recipients = [...(await activeDrivers()), ...(await admins())];
+  if (!recipients.length) return 0;
+  const contacts = await db.query.zaloContacts.findMany({
+    where: and(
+      inArray(schema.zaloContacts.zaloUserId, recipients.map((r) => r.zaloUserId)),
+      lt(schema.zaloContacts.lastInteractionAt, new Date(now - 6 * 86400_000)),
+      gt(schema.zaloContacts.lastInteractionAt, new Date(now - ZALO_WINDOW_MS + 3600_000)),
+    ),
+  });
+  let sent = 0;
+  for (const c of contacts) {
+    const already = await db.query.zaloMessages.findFirst({
+      where: and(
+        eq(schema.zaloMessages.zaloUserId, c.zaloUserId),
+        eq(schema.zaloMessages.kind, "keepalive"),
+        gt(schema.zaloMessages.createdAt, c.lastInteractionAt!),
+      ),
+      orderBy: [desc(schema.zaloMessages.createdAt)],
+    });
+    if (already) continue;
+    const r = recipients.find((x) => x.zaloUserId === c.zaloUserId)!;
+    await deliver(
+      r,
+      "keepalive",
+      "Zalo chỉ cho phép OA nhắn bạn trong 7 ngày kể từ tin nhắn cuối của bạn. Nhắn DON (hoặc bất kỳ) để tiếp tục nhận báo đơn mới.",
+    );
+    sent++;
+  }
+  return sent;
+}

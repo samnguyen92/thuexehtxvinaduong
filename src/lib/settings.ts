@@ -38,10 +38,34 @@ export const BookingRulesSchema = z.object({
   minLeadHours: z.number().min(0).default(2),
 });
 
+/**
+ * Kết nối Zalo OA (ứng dụng trên developers.zalo.me). Có khoá bí mật: KHÔNG truyền nguyên object ra client.
+ */
+export const ZaloSchema = z.object({
+  appId: z.string().default(""),
+  appSecret: z.string().default(""),
+  /** "OA Secret Key" ở mục Webhook của ứng dụng, dùng kiểm tra chữ ký webhook. */
+  oaSecretKey: z.string().default(""),
+  /** Mã xác thực tên miền của Zalo (thẻ meta zalo-platform-site-verification). */
+  siteVerification: z.string().default(""),
+  oaId: z.string().default(""),
+  oaName: z.string().default(""),
+  accessToken: z.string().default(""),
+  refreshToken: z.string().default(""),
+  /** Thời điểm access token hết hạn (ms). */
+  accessTokenExpiresAt: z.number().default(0),
+  /** PKCE code_verifier trong lúc chờ admin cấp quyền. */
+  pendingCodeVerifier: z.string().default(""),
+  lastError: z.string().default(""),
+  lastErrorAt: z.number().default(0),
+  lastWebhookAt: z.number().default(0),
+});
+
 const SETTINGS = {
   company: CompanySchema,
   bank: BankSchema,
   booking_rules: BookingRulesSchema,
+  zalo: ZaloSchema,
 } as const;
 
 type SettingKey = keyof typeof SETTINGS;
@@ -50,6 +74,7 @@ type SettingValue<K extends SettingKey> = z.infer<(typeof SETTINGS)[K]>;
 export type Company = SettingValue<"company">;
 export type Bank = SettingValue<"bank">;
 export type BookingRules = SettingValue<"booking_rules">;
+export type ZaloSettings = SettingValue<"zalo">;
 
 export async function getSetting<K extends SettingKey>(key: K): Promise<SettingValue<K>> {
   const row = await db.query.settings.findFirst({ where: eq(schema.settings.key, key) });

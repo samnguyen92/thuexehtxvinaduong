@@ -27,6 +27,9 @@ import { priceBreakdown } from "@/lib/pricing";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime, nowMs } from "@/lib/time";
 import { transferContent, vietQrImageUrl } from "@/lib/vietqr";
+import { getZalo, oaChatUrl, zaloReady } from "@/lib/zalo/client";
+import { ensureLinkCode } from "@/lib/zalo/link";
+import { ZaloLinkCard } from "@/components/zalo-link-card";
 import { CancelOrder, PaymentChoice, RaisePrice } from "./customer-controls";
 
 export const metadata: Metadata = { title: "Đơn đặt xe", robots: { index: false, follow: false } };
@@ -40,11 +43,17 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/do
   await expireOverdueOrders();
   const order = await loadOrderForCustomer(code, token);
   if (!order) notFound();
-  const [bank, company, rules] = await Promise.all([
+  const [bank, company, rules, zalo] = await Promise.all([
     getSetting("bank"),
     getSetting("company"),
     getSetting("booking_rules"),
+    getZalo(),
   ]);
+  // Mời khách nhận thông báo qua Zalo khi đơn còn đang xử lý.
+  const zaloInvite =
+    zaloReady(zalo) && !order.zaloUserId && ["PENDING_DRIVER", "DRIVER_ASSIGNED", "CONFIRMED"].includes(order.status)
+      ? await ensureLinkCode("ORDER", order.id)
+      : null;
 
   const s = order.status;
   const live = s === "PENDING_DRIVER" || s === "DRIVER_ASSIGNED";
@@ -117,6 +126,17 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/do
           <span className="font-heading text-xl font-bold tabular-nums">{formatVnd(order.totalPrice)}</span>
         </div>
       </section>
+
+      {zaloInvite && (
+        <ZaloLinkCard code={zaloInvite} oaUrl={oaChatUrl(zalo, company.zaloOaUrl)} title="Nhận thông báo qua Zalo">
+          Báo ngay khi có tài xế nhận, khi HTX nhận được tiền và trước giờ đón, không cần mở lại trang này.
+        </ZaloLinkCard>
+      )}
+      {order.zaloUserId && live && (
+        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+          <MessageCircle className="size-4" /> Đã bật thông báo Zalo cho đơn này.
+        </p>
+      )}
 
       {s === "PENDING_DRIVER" && (
         <section className="grid gap-4 rounded-2xl border bg-background p-4">

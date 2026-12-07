@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import type { ReactNode } from "react";
+import { Field } from "@/components/form-field";
 import { PageHeader } from "@/components/page-header";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -9,26 +9,6 @@ import { saveBank, saveCompany, saveRules } from "./actions";
 import { SettingsForm } from "./settings-form";
 
 export const metadata: Metadata = { title: "Cài đặt" };
-
-function Field({
-  label,
-  hint,
-  wide,
-  children,
-}: {
-  label: string;
-  hint?: string;
-  wide?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <label className={wide ? "grid gap-1.5 sm:col-span-2" : "grid gap-1.5"}>
-      <span className="text-sm font-medium">{label}</span>
-      {children}
-      {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
-    </label>
-  );
-}
 
 export default async function SettingsPage() {
   const [company, bank, rules] = await Promise.all([
