@@ -4,7 +4,7 @@ export type NavItem = { href: string; label: string; icon: LucideIcon };
 
 export const NAV_ITEMS: NavItem[] = [
   { href: "/admin/don-hang", label: "Đơn đặt xe", icon: ClipboardList },
-  { href: "/admin/xe-rong", label: "Chuyến xe rỗng", icon: Route },
+  { href: "/admin/xe-rong", label: "Chuyến tài xế đăng", icon: Route },
   { href: "/admin/thanh-toan", label: "Thanh toán tự động", icon: Banknote },
   { href: "/admin/tai-xe", label: "Tài xế", icon: Users },
   { href: "/admin/xe", label: "Xe", icon: Car },

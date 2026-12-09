@@ -3,9 +3,9 @@
 Khách nhắn tự do vào Zalo OA của app đặt xe ("mai đi Vũng Tàu 4 người bao nhiêu?"), AI:
 
 - báo giá tham khảo và giá thấp nhất được trả theo bảng giá;
-- gợi ý chuyến xe rỗng giá rẻ đúng tuyến;
+- gợi ý chuyến tài xế đã đăng ("chuyến có sẵn") đúng tuyến;
 - hỏi đủ giờ đón, địa chỉ đón/trả, số khách, họ tên, SĐT;
-- đọc lại thông tin, khách xác nhận thì tạo đơn (hoặc giữ chỗ chuyến xe rỗng) và gửi link theo dõi;
+- đọc lại thông tin, khách xác nhận thì tạo đơn (hoặc giữ chỗ chuyến có sẵn) và gửi link theo dõi;
 - xem trạng thái các đơn khách đã đặt qua Zalo;
 - báo admin qua Zalo khi khách khiếu nại, muốn đổi/huỷ đơn đã thanh toán hoặc hỏi ngoài phạm vi.
 

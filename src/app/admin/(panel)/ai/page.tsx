@@ -41,7 +41,7 @@ export default async function AiPage() {
     <>
       <PageHeader
         title="AI đặt xe qua Zalo"
-        description="Khách nhắn Zalo OA: AI báo giá, gợi ý chuyến xe rỗng, hỏi đủ thông tin rồi tạo đơn và gửi link thanh toán."
+        description="Khách nhắn Zalo OA: AI báo giá, gợi ý chuyến tài xế đã đăng, hỏi đủ thông tin rồi tạo đơn và gửi link thanh toán."
       />
       <div className="grid min-w-0 grid-cols-1 gap-6">
         <section className="grid gap-3 rounded-xl border bg-background p-4 sm:grid-cols-4">

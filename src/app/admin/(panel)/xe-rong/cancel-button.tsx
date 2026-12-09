@@ -15,7 +15,7 @@ export function AdminCancelTrip({ tripId }: { tripId: string }) {
       disabled={pending}
       onClick={() =>
         start(async () => {
-          if (!confirm("Huỷ chuyến xe rỗng này? Khách sẽ không thấy chuyến nữa.")) return;
+          if (!confirm("Huỷ chuyến tài xế đăng này? Khách sẽ không thấy chuyến nữa.")) return;
           const res = await adminCancelEmptyTrip(tripId);
           if (res.ok) toast.success(res.message);
           else toast.error(res.error);

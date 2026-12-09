@@ -2,8 +2,9 @@ import "server-only";
 import { asc, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { VehicleType } from "@/db/schema";
+import { isBookableVehicle } from "@/lib/labels";
 
-export type BookingZone = { id: string; name: string };
+export type BookingZone = { id: string; name: string; defaultAddress: string | null };
 export type BookingRoute = {
   originZoneId: string;
   destinationZoneId: string;
@@ -19,7 +20,7 @@ export async function getBookingData() {
     db.query.zones.findMany({
       where: eq(schema.zones.active, true),
       orderBy: [asc(schema.zones.sortOrder), asc(schema.zones.name)],
-      columns: { id: true, name: true },
+      columns: { id: true, name: true, defaultAddress: true },
     }),
     db.query.routePrices.findMany({
       where: eq(schema.routePrices.active, true),
@@ -36,6 +37,6 @@ export async function getBookingData() {
   const open = new Set(zones.map((z) => z.id));
   return {
     zones: zones as BookingZone[],
-    routes: routes.filter((r) => open.has(r.originZoneId) && open.has(r.destinationZoneId)) as BookingRoute[],
+    routes: routes.filter((r) => isBookableVehicle(r.vehicleType) && open.has(r.originZoneId) && open.has(r.destinationZoneId)) as BookingRoute[],
   };
 }

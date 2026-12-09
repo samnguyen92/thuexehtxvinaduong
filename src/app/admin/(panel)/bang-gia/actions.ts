@@ -45,6 +45,18 @@ export async function addZone(_prev: ActionResult | undefined, fd: FormData): Pr
   return done("Đã thêm vùng");
 }
 
+export async function saveZoneAddress(id: string, address: string): Promise<ActionResult> {
+  await requireAdmin();
+  const v = z.string().trim().max(300).parse(address);
+  if (v && v.length < 5) return { ok: false, error: "Địa chỉ quá ngắn" };
+  await db
+    .update(schema.zones)
+    .set({ defaultAddress: v || null })
+    .where(eq(schema.zones.id, z.uuid().parse(id)));
+  revalidatePath("/chuyen-xe");
+  return done("Đã lưu địa chỉ mặc định");
+}
+
 export async function toggleZone(id: string, active: boolean): Promise<ActionResult> {
   await requireAdmin();
   await db.update(schema.zones).set({ active }).where(eq(schema.zones.id, z.uuid().parse(id)));
@@ -68,14 +80,14 @@ const RouteSchema = z
     destinationZoneId: z.uuid("Chọn điểm đến"),
     distanceKm: optionalInt,
     durationMinutes: optionalInt,
-    prices: z.tuple([price, price, price]),
+    prices: z.array(price),
     bothWays: z.boolean(),
   })
   .refine((v) => v.originZoneId !== v.destinationZoneId, "Điểm đi và điểm đến phải khác nhau")
   .refine((v) => v.prices.some((p) => p !== null), "Nhập giá cho ít nhất một hạng xe");
 
 /**
- * Lưu giá một tuyến (có hướng) cho cả 3 hạng xe. Ô giá bỏ trống = hạng xe đó không chạy tuyến này.
+ * Lưu giá một tuyến (có hướng) cho các hạng xe đang mở. Ô giá bỏ trống = hạng xe đó không chạy tuyến này.
  * bothWays: ghi cùng giá cho chiều ngược lại.
  */
 export async function saveRoute(_prev: ActionResult | undefined, fd: FormData): Promise<ActionResult> {

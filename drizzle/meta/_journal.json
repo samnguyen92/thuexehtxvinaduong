@@ -43,6 +43,13 @@
       "when": 1796682687268,
       "tag": "0005_gd4",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796850714407,
+      "tag": "0006_zone_default_address",
+      "breakpoints": true
     }
   ]
 }

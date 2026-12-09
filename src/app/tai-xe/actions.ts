@@ -47,14 +47,9 @@ const EmptyTripSchema = z.object({
   vehicleId: z.uuid("Chọn xe"),
   originZoneId: z.uuid("Chọn điểm đi"),
   destinationZoneId: z.uuid("Chọn điểm đến"),
-  departFrom: z.string().transform((v, ctx) => {
+  departAt: z.string().transform((v, ctx) => {
     const d = parseVnLocal(v);
-    if (!d) ctx.addIssue({ code: "custom", message: "Chọn giờ đón sớm nhất" });
-    return d ?? new Date(0);
-  }),
-  departTo: z.string().transform((v, ctx) => {
-    const d = parseVnLocal(v);
-    if (!d) ctx.addIssue({ code: "custom", message: "Chọn giờ đón muộn nhất" });
+    if (!d) ctx.addIssue({ code: "custom", message: "Chọn ngày và giờ chạy" });
     return d ?? new Date(0);
   }),
   price: z.coerce.number().int("Giá không hợp lệ").positive("Nhập giá"),
@@ -65,15 +60,17 @@ const EmptyTripSchema = z.object({
     .transform((v) => v || null),
 });
 
-/** Tài xế đăng chuyến xe rỗng. */
+/** Tài xế đăng chuyến của mình: tuyến, ngày giờ chạy, giá đề xuất. Khách đặt là giữ chỗ. */
 export async function driverPostEmptyTrip(_prev: ActionResult | undefined, fd: FormData): Promise<ActionResult> {
   const driver = await requireDriver();
-  const parsed = EmptyTripSchema.safeParse(Object.fromEntries(["vehicleId", "originZoneId", "destinationZoneId", "departFrom", "departTo", "price", "note"].map((k) => [k, String(fd.get(k) ?? "")])));
+  const parsed = EmptyTripSchema.safeParse(Object.fromEntries(["vehicleId", "originZoneId", "destinationZoneId", "departAt", "price", "note"].map((k) => [k, String(fd.get(k) ?? "")])));
   if (!parsed.success) return { ok: false, error: firstIssue(parsed.error) };
-  const res = await postEmptyTrip(driver.id, parsed.data);
+  const { departAt, ...rest } = parsed.data;
+  const res = await postEmptyTrip(driver.id, { ...rest, departFrom: departAt, departTo: departAt });
   if (!res.ok) return res;
   revalidatePath("/tai-xe");
-  revalidatePath("/xe-rong");
+  revalidatePath("/chuyen-xe");
+  revalidatePath("/");
   return { ok: true, message: "Đã đăng chuyến. Khách đặt là bạn được báo ngay." };
 }
 
@@ -82,6 +79,7 @@ export async function driverCancelEmptyTrip(tripId: string): Promise<ActionResul
   const res = await cancelEmptyTrip(z.uuid().parse(tripId), driver.id);
   if (!res.ok) return res;
   revalidatePath("/tai-xe");
-  revalidatePath("/xe-rong");
-  return { ok: true, message: "Đã huỷ chuyến xe rỗng" };
+  revalidatePath("/chuyen-xe");
+  revalidatePath("/");
+  return { ok: true, message: "Đã huỷ chuyến đã đăng" };
 }

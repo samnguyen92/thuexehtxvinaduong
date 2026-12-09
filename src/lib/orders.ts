@@ -5,7 +5,7 @@ import { db, schema } from "@/db";
 import type { OrderStatus, PaymentMode, RefundAccount, VehicleType } from "@/db/schema";
 import { cancelSettlement } from "./cancel-policy";
 import { releaseEmptyTrip, retireEmptyTrip } from "./empty-trip-state";
-import { VEHICLE_SEATS } from "./labels";
+import { VEHICLE_SEATS, isBookableVehicle } from "./labels";
 import { minOfferPrice, priceBreakdown } from "./pricing";
 import { getSetting } from "./settings";
 import {
@@ -76,6 +76,7 @@ export type NewOrderInput = {
 };
 
 export async function createOrder(input: NewOrderInput): Promise<Result<{ code: string; token: string; orderId: string }>> {
+  if (!isBookableVehicle(input.vehicleType)) return { ok: false, error: "Hạng xe này hiện chưa nhận đặt" };
   const rules = await getSetting("booking_rules");
   const route = await db.query.routePrices.findFirst({
     where: and(

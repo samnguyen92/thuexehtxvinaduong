@@ -10,18 +10,19 @@ import { bookEmpty, type EmptyBookingState } from "./actions";
 
 export function EmptyTripBookForm({
   tripId,
-  minLocal,
-  maxLocal,
-  windowText,
+  pickupLocal,
   seats,
+  pickupDefault,
+  dropoffDefault,
   pickupHint,
   dropoffHint,
 }: {
   tripId: string;
-  minLocal: string;
-  maxLocal: string;
-  windowText: string;
+  /** Giờ đón (giờ VN) = giờ tài xế đăng. */
+  pickupLocal: string;
   seats: number;
+  pickupDefault: string;
+  dropoffDefault: string;
   pickupHint: string;
   dropoffHint: string;
 }) {
@@ -30,18 +31,15 @@ export function EmptyTripBookForm({
     <form action={action} className="grid gap-3">
       <input type="hidden" name="tripId" value={tripId} />
       <input type="text" name="website" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden />
-      <div className="grid gap-1.5">
-        <Label htmlFor="pickupTime">Giờ đón</Label>
-        <Input id="pickupTime" name="pickupTime" type="datetime-local" min={minLocal} max={maxLocal} defaultValue={minLocal} required className="h-11 text-base" />
-        <p className="text-xs text-muted-foreground">Trong khung {windowText}.</p>
-      </div>
+      <input type="hidden" name="pickupTime" value={pickupLocal} />
       <div className="grid gap-1.5">
         <Label htmlFor="pickupAddress">Địa chỉ đón</Label>
-        <Input id="pickupAddress" name="pickupAddress" placeholder={pickupHint} required minLength={5} className="h-11 text-base" />
+        <Input id="pickupAddress" name="pickupAddress" placeholder={pickupHint} defaultValue={pickupDefault} onFocus={(e) => e.target.select()} required minLength={5} className="h-11 text-base" />
       </div>
       <div className="grid gap-1.5">
         <Label htmlFor="dropoffAddress">Địa chỉ trả</Label>
-        <Input id="dropoffAddress" name="dropoffAddress" placeholder={dropoffHint} required minLength={5} className="h-11 text-base" />
+        <Input id="dropoffAddress" name="dropoffAddress" placeholder={dropoffHint} defaultValue={dropoffDefault} onFocus={(e) => e.target.select()} required minLength={5} className="h-11 text-base" />
+        <p className="text-xs text-muted-foreground">Đã điền sẵn địa chỉ mặc định, sửa lại nếu muốn đón/trả tận nơi.</p>
       </div>
       <div className="grid grid-cols-[1fr_6rem] gap-3">
         <div className="grid gap-1.5">

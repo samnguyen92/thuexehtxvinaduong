@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { Loader2, Plus, X } from "lucide-react";
 import { toast } from "sonner";
+import { DateTimePicker } from "@/components/date-time-picker";
 import { Field } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,31 +16,33 @@ import { driverCancelEmptyTrip, driverPostEmptyTrip } from "./actions";
 type Zone = { id: string; name: string };
 type Vehicle = { id: string; licensePlate: string; model: string | null; vehicleType: VehicleType };
 
-/** Form đăng chuyến xe rỗng. `prices`: giá bảng giá theo "đi|đến|hạng xe". */
+/** Form tài xế đăng chuyến: tuyến, ngày giờ chạy, giá đề xuất. `prices`: giá bảng giá theo "đi|đến|hạng xe". */
 export function EmptyTripForm({
   zones,
   vehicles,
   prices,
   minPercent,
-  minLocal,
+  minDate,
 }: {
   zones: Zone[];
   vehicles: Vehicle[];
   prices: Record<string, number>;
   minPercent: number;
-  /** Giờ sớm nhất được chọn (giờ VN, dạng datetime-local). */
-  minLocal: string;
+  /** Ngày sớm nhất được chọn (giờ VN, "2026-12-24"). */
+  minDate: string;
 }) {
   const [key, setKey] = useState(0);
   const [vehicleId, setVehicleId] = useState("");
   const [origin, setOrigin] = useState("");
   const [destination, setDestination] = useState("");
+  const [departAt, setDepartAt] = useState("");
   const [state, onSubmit, pending] = useFormSubmit(driverPostEmptyTrip, (res) => {
     if (res.ok) {
       toast.success(res.message);
       setKey((k) => k + 1);
       setOrigin("");
       setDestination("");
+      setDepartAt("");
     }
   });
   const vehicle = vehicles.find((v) => v.id === vehicleId);
@@ -49,9 +52,10 @@ export function EmptyTripForm({
   return (
     <form key={key} onSubmit={onSubmit} className="grid gap-3 rounded-xl border bg-background p-4">
       <div>
-        <h2 className="font-medium">Đăng chuyến xe rỗng</h2>
+        <h2 className="font-medium">Đăng chuyến của bạn</h2>
         <p className="text-sm text-muted-foreground">
-          Chạy chiều về không có khách? Đăng giá rẻ, khách đặt là giữ chỗ ngay, HTX báo bạn qua Zalo.
+          Có lịch chạy tuyến nào? Đăng tuyến, ngày giờ và giá đề xuất. Chuyến hiện trên website như một chuyến có sẵn, khách
+          đặt là giữ chỗ ngay, HTX báo bạn qua Zalo.
         </p>
       </div>
       <div className="grid grid-cols-2 gap-3">
@@ -89,19 +93,14 @@ export function EmptyTripForm({
           ))}
         </NativeSelect>
       </Field>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Đón sớm nhất">
-          <Input name="departFrom" type="datetime-local" min={minLocal} required />
-        </Field>
-        <Field label="Đón muộn nhất">
-          <Input name="departTo" type="datetime-local" min={minLocal} required />
-        </Field>
-      </div>
+      <Field label="Ngày giờ chạy (giờ đón khách)">
+        <DateTimePicker name="departAt" value={departAt} onChange={setDepartAt} minDate={minDate} />
+      </Field>
       <Field
-        label="Giá cả chuyến (đồng)"
+        label="Giá đề xuất cả chuyến (đồng)"
         hint={
           base && min
-            ? `Giá thường ${formatVnd(base)}. Xe rỗng từ ${formatVnd(min)} đến ${formatVnd(base)}. Bạn nhận giá trừ phí HTX.`
+            ? `Bảng giá ${formatVnd(base)}. Đặt từ ${formatVnd(min)} đến ${formatVnd(base)}. Bạn nhận giá trừ phí HTX.`
             : vehicle && origin && destination
               ? "Tuyến này chưa có trong bảng giá cho hạng xe này."
               : "Chọn tuyến và xe để xem khung giá."
@@ -129,7 +128,7 @@ export function CancelEmptyTripButton({ tripId }: { tripId: string }) {
       disabled={pending}
       onClick={() =>
         start(async () => {
-          if (!confirm("Huỷ chuyến xe rỗng này?")) return;
+          if (!confirm("Huỷ chuyến đã đăng này?")) return;
           const res = await driverCancelEmptyTrip(tripId);
           if (res.ok) toast.success(res.message);
           else toast.error(res.error);

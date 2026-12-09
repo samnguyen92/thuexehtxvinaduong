@@ -17,7 +17,7 @@ export const metadata: Metadata = {
     template: "%s · Thuê xe Vinaduong",
   },
   description:
-    "Đặt xe 4, 7 chỗ và Limousine 9 chỗ đi Vũng Tàu, Phan Thiết, Đà Lạt, Cần Thơ, Trà Vinh, Cần Giờ. Giá rẻ, tự trả giá, hợp đồng vận tải đầy đủ.",
+    "Đặt xe 4 chỗ, 7 chỗ đi Vũng Tàu, Phan Thiết, Đà Lạt, Cần Thơ, Trà Vinh, Cần Giờ. Giá rẻ, tự trả giá, hợp đồng vận tải đầy đủ.",
   icons: { icon: "/brand/logo-256.png", apple: "/brand/icon-192.png" },
 };
 

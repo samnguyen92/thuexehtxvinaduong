@@ -1,6 +1,11 @@
 import type { EmptyTripStatus, LedgerKind, OrderStatus, PaymentMode, VehicleType } from "@/db/schema";
 
-export const VEHICLE_TYPES: VehicleType[] = ["4_SEAT", "7_SEAT", "9_LIMOUSINE"];
+/** Hạng xe đang nhận khách. Limousine 9 chỗ vẫn còn trong CSDL (đơn cũ) nhưng không mở đặt mới. */
+export const VEHICLE_TYPES: VehicleType[] = ["4_SEAT", "7_SEAT"];
+
+export function isBookableVehicle(t: VehicleType) {
+  return VEHICLE_TYPES.includes(t);
+}
 
 export const VEHICLE_LABELS: Record<VehicleType, string> = {
   "4_SEAT": "Xe 4 chỗ",

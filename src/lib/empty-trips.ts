@@ -2,7 +2,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { and, asc, eq, gt, inArray, lt, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { VEHICLE_SEATS } from "./labels";
+import { VEHICLE_SEATS, isBookableVehicle } from "./labels";
 import { findClash, logEvent, nextOrderCode, type Result } from "./orders";
 import { priceBreakdown } from "./pricing";
 import { getSetting } from "./settings";
@@ -40,6 +40,7 @@ export async function postEmptyTrip(driverId: string, input: EmptyTripInput): Pr
   ]);
   if (!driver || driver.status !== "ACTIVE") return { ok: false, error: "Tài xế đang bị khoá" };
   if (!vehicle || vehicle.status !== "ACTIVE") return { ok: false, error: "Xe không còn hoạt động" };
+  if (!isBookableVehicle(vehicle.vehicleType)) return { ok: false, error: "Hạng xe này hiện chưa nhận khách" };
 
   const route = await db.query.routePrices.findFirst({
     where: and(
@@ -54,7 +55,7 @@ export async function postEmptyTrip(driverId: string, input: EmptyTripInput): Pr
   const min = emptyTripMinPrice(route.basePrice, rules.emptyTripMinPercent);
   if (input.price < min) return { ok: false, error: `Giá thấp nhất cho tuyến này là ${min.toLocaleString("vi-VN")}đ` };
   if (input.price > route.basePrice) {
-    return { ok: false, error: `Giá xe rỗng phải rẻ hơn giá thường (${route.basePrice.toLocaleString("vi-VN")}đ)` };
+    return { ok: false, error: `Giá đề xuất không cao hơn giá bảng giá (${route.basePrice.toLocaleString("vi-VN")}đ)` };
   }
 
   const now = Date.now();
@@ -72,7 +73,7 @@ export async function postEmptyTrip(driverId: string, input: EmptyTripInput): Pr
     .from(schema.emptyTrips)
     .where(and(eq(schema.emptyTrips.driverId, driverId), eq(schema.emptyTrips.status, "OPEN")));
   if ((open?.n ?? 0) >= MAX_OPEN_PER_DRIVER) {
-    return { ok: false, error: `Bạn đang có ${MAX_OPEN_PER_DRIVER} chuyến xe rỗng đang mở, huỷ bớt trước khi đăng thêm` };
+    return { ok: false, error: `Bạn đang có ${MAX_OPEN_PER_DRIVER} chuyến đang mở, huỷ bớt trước khi đăng thêm` };
   }
   const clash = await findClash(driverId, input.vehicleId, new Date((from + to) / 2));
   if (clash) return { ok: false, error: `Tài xế hoặc xe đã có chuyến ${clash.code} gần giờ này` };
@@ -136,6 +137,16 @@ export function earliestPickup(trip: { departFrom: Date }, minLeadHours: number,
   return new Date(Math.max(trip.departFrom.getTime(), now + minLeadHours * 3600_000));
 }
 
+/**
+ * Giờ đón khi khách đặt chuyến: đúng giờ tài xế đăng; chuyến đăng theo khung giờ (trước đây) thì giờ sớm nhất
+ * còn đặt được, làm tròn lên 15 phút. null: đã quá giờ đặt.
+ */
+export function tripPickup(trip: { departFrom: Date; departTo: Date }, minLeadHours: number, now = Date.now()) {
+  const earliest = earliestPickup(trip, minLeadHours, now).getTime();
+  const at = trip.departFrom.getTime() === trip.departTo.getTime() ? trip.departFrom.getTime() : Math.ceil(earliest / 900_000) * 900_000;
+  return at >= earliest && at <= trip.departTo.getTime() ? new Date(at) : null;
+}
+
 export type BookEmptyTripInput = {
   tripId: string;
   pickupTime: Date;
@@ -178,7 +189,7 @@ export async function bookEmptyTrip(input: BookEmptyTripInput): Promise<Result<{
     }
     // Tài xế có thể đã nhận đơn khác sát giờ sau khi đăng chuyến.
     const clash = await findClash(trip.driverId, trip.vehicleId, input.pickupTime);
-    if (clash) return { ok: false, error: "Tài xế vừa nhận chuyến khác trùng giờ, chuyến xe rỗng này không còn" };
+    if (clash) return { ok: false, error: "Tài xế vừa nhận chuyến khác trùng giờ, chuyến này không còn" };
 
     // Chống spam như đặt xe thường: tối đa 3 đơn đang chờ mỗi SĐT.
     const [open] = await tx

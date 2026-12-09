@@ -1,52 +1,83 @@
 "use client";
 
-import { useTransition } from "react";
-import { Eye, EyeOff, Loader2, Plus } from "lucide-react";
+import { useState, useTransition } from "react";
+import { Check, Eye, EyeOff, Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { ActionResult } from "@/lib/action-result";
 import { cn } from "@/lib/utils";
 import { useFormSubmit } from "@/lib/use-form-submit";
-import { addZone, toggleZone } from "./actions";
+import { addZone, saveZoneAddress, toggleZone } from "./actions";
 
-type Zone = { id: string; name: string; province: string | null; active: boolean };
+type Zone = { id: string; name: string; province: string | null; active: boolean; defaultAddress: string | null };
+
+function ZoneRow({ zone }: { zone: Zone }) {
+  const [address, setAddress] = useState(zone.defaultAddress ?? "");
+  const [pending, start] = useTransition();
+  const dirty = address.trim() !== (zone.defaultAddress ?? "");
+  const save = () =>
+    start(async () => {
+      const res = await saveZoneAddress(zone.id, address);
+      if (res.ok) toast.success(res.message);
+      else toast.error(res.error);
+    });
+  return (
+    <li className={cn("grid gap-2 py-2 sm:grid-cols-[11rem_1fr_auto] sm:items-center", !zone.active && "text-muted-foreground")}>
+      <span className={cn("text-sm font-medium", !zone.active && "line-through")} title={zone.province ?? undefined}>
+        {zone.name}
+      </span>
+      <form
+        className="flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save();
+        }}
+      >
+        <Input
+          value={address}
+          onChange={(e) => setAddress(e.target.value)}
+          placeholder={`Địa chỉ đón/trả mặc định ở ${zone.name}`}
+          aria-label={`Địa chỉ mặc định ${zone.name}`}
+          className="h-8"
+        />
+        <Button type="submit" size="sm" variant="outline" disabled={!dirty || pending} aria-label="Lưu địa chỉ">
+          {pending ? <Loader2 className="animate-spin" /> : <Check />}
+        </Button>
+      </form>
+      <Button
+        variant="ghost"
+        size="sm"
+        disabled={pending}
+        onClick={() =>
+          start(async () => {
+            const res = await toggleZone(zone.id, !zone.active);
+            if (res.ok) toast.success(res.message);
+          })
+        }
+      >
+        {zone.active ? <Eye /> : <EyeOff />}
+        {zone.active ? "Đang mở" : "Đã ẩn"}
+      </Button>
+    </li>
+  );
+}
 
 export function ZonePanel({ zones }: { zones: Zone[] }) {
   const [state, onSubmit, pending] = useFormSubmit<ActionResult>(addZone, (res) => {
     if (res.ok) toast.success(res.message);
   });
-  const [toggling, start] = useTransition();
 
   return (
     <div className="rounded-xl border bg-background p-4">
       <h2 className="font-medium">Vùng đón / trả</h2>
-      <p className="text-sm text-muted-foreground">Vùng bị ẩn không hiện trên trang đặt xe.</p>
-      <ul className="mt-3 flex flex-wrap gap-2">
+      <p className="text-sm text-muted-foreground">
+        Địa chỉ mặc định được điền sẵn ở trang đặt xe, khách không muốn gõ thì giữ nguyên (tài xế gọi hẹn điểm cụ thể). Vùng bị ẩn
+        không hiện trên trang đặt xe.
+      </p>
+      <ul className="mt-2 divide-y">
         {zones.map((z) => (
-          <li
-            key={z.id}
-            className={cn(
-              "flex items-center gap-1 rounded-full border py-1 pr-1 pl-3 text-sm",
-              !z.active && "border-dashed text-muted-foreground",
-            )}
-          >
-            <span title={z.province ?? undefined}>{z.name}</span>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              disabled={toggling}
-              aria-label={z.active ? `Ẩn ${z.name}` : `Mở ${z.name}`}
-              onClick={() =>
-                start(async () => {
-                  const res = await toggleZone(z.id, !z.active);
-                  if (res.ok) toast.success(res.message);
-                })
-              }
-            >
-              {z.active ? <Eye /> : <EyeOff />}
-            </Button>
-          </li>
+          <ZoneRow key={z.id} zone={z} />
         ))}
       </ul>
       <form onSubmit={onSubmit} className="mt-4 flex flex-wrap gap-2">

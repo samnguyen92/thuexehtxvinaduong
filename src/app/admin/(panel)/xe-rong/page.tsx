@@ -13,7 +13,7 @@ import { formatDateTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { AdminCancelTrip } from "./cancel-button";
 
-export const metadata: Metadata = { title: "Chuyến xe rỗng" };
+export const metadata: Metadata = { title: "Chuyến tài xế đăng" };
 
 const TABS: { key: string; label: string; statuses: EmptyTripStatus[] }[] = [
   { key: "dang-mo", label: "Đang nhận khách", statuses: ["OPEN"] },
@@ -56,8 +56,8 @@ export default async function AdminEmptyTrips({ searchParams }: PageProps<"/admi
   return (
     <>
       <PageHeader
-        title="Chuyến xe rỗng"
-        description="Tài xế tự đăng chiều chạy không có khách trên trang /tai-xe. Khách đặt ở trang /xe-rong, đơn vào thẳng mục Chờ thanh toán."
+        title="Chuyến tài xế đăng"
+        description="Tài xế tự đăng chuyến (tuyến, giờ chạy, giá đề xuất) trên trang /tai-xe. Khách đặt ở trang /chuyen-xe, đơn vào thẳng mục Chờ thanh toán."
       />
       <section className="min-w-0 rounded-xl border bg-background">
         <div className="flex flex-wrap gap-1 border-b p-2">

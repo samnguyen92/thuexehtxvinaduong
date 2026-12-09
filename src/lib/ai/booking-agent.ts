@@ -2,7 +2,7 @@ import "server-only";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { VehicleType } from "@/db/schema";
-import { bookEmptyTrip, earliestPickup, listOpenEmptyTrips } from "@/lib/empty-trips";
+import { bookEmptyTrip, listOpenEmptyTrips, tripPickup } from "@/lib/empty-trips";
 import { ORDER_STATUS_LABELS, VEHICLE_LABELS, VEHICLE_SEATS, VEHICLE_TYPES, formatVnd } from "@/lib/labels";
 import { createOrder } from "@/lib/orders";
 import { normalizePhone } from "@/lib/phone";
@@ -49,7 +49,7 @@ const TOOLS: ToolSpec[] = [
     type: "function",
     function: {
       name: "find_empty_trips",
-      description: "Tìm chuyến xe rỗng giá rẻ (tài xế chạy chiều về, bán rẻ cả xe, đón trong khung giờ tài xế khai).",
+      description: "Tìm chuyến có sẵn: tài xế HTX đã đăng tuyến, giờ chạy và giá đề xuất; khách đặt là giữ chỗ ngay.",
       parameters: {
         type: "object",
         properties: {
@@ -75,23 +75,12 @@ const TOOLS: ToolSpec[] = [
           offered_price: { type: "integer", description: "Giá khách chốt (đồng), không thấp hơn giá thấp nhất" },
           full_name: { type: "string" },
           phone: { type: "string" },
-          pickup_address: { type: "string" },
-          dropoff_address: { type: "string" },
+          pickup_address: { type: "string", description: "Bỏ trống nếu khách không có địa chỉ cụ thể: dùng địa chỉ mặc định của vùng" },
+          dropoff_address: { type: "string", description: "Bỏ trống nếu khách không có địa chỉ cụ thể: dùng địa chỉ mặc định của vùng" },
           passenger_count: { type: "integer" },
           note: { type: "string" },
         },
-        required: [
-          "origin",
-          "destination",
-          "vehicle_type",
-          "pickup_time",
-          "offered_price",
-          "full_name",
-          "phone",
-          "pickup_address",
-          "dropoff_address",
-          "passenger_count",
-        ],
+        required: ["origin", "destination", "vehicle_type", "pickup_time", "offered_price", "full_name", "phone", "passenger_count"],
       },
     },
   },
@@ -99,20 +88,19 @@ const TOOLS: ToolSpec[] = [
     type: "function",
     function: {
       name: "book_empty_trip",
-      description: "Giữ chỗ một chuyến xe rỗng (giá cố định). CHỈ gọi sau khi khách xác nhận đồng ý.",
+      description: "Giữ chỗ một chuyến có sẵn (giờ và giá tài xế đã đăng). CHỈ gọi sau khi khách xác nhận đồng ý.",
       parameters: {
         type: "object",
         properties: {
           trip_id: { type: "string", description: "id chuyến từ find_empty_trips" },
-          pickup_time: { type: "string", description: "Giờ đón trong khung của chuyến, dạng YYYY-MM-DD HH:mm" },
           full_name: { type: "string" },
           phone: { type: "string" },
-          pickup_address: { type: "string" },
-          dropoff_address: { type: "string" },
+          pickup_address: { type: "string", description: "Bỏ trống nếu khách không có địa chỉ cụ thể" },
+          dropoff_address: { type: "string", description: "Bỏ trống nếu khách không có địa chỉ cụ thể" },
           passenger_count: { type: "integer" },
           note: { type: "string" },
         },
-        required: ["trip_id", "pickup_time", "full_name", "phone", "pickup_address", "dropoff_address", "passenger_count"],
+        required: ["trip_id", "full_name", "phone", "passenger_count"],
       },
     },
   },
@@ -142,9 +130,15 @@ type Ctx = {
   zaloUserId: string;
   displayName: string | null;
   dryRun: boolean;
-  zones: { id: string; name: string; code: string }[];
+  zones: { id: string; name: string; code: string; defaultAddress: string | null }[];
   createdOrderId: string | null;
 };
+
+/** Địa chỉ khách nói; không có thì dùng địa chỉ mặc định của vùng. */
+function addressOr(value: unknown, zone: { name: string; defaultAddress: string | null } | undefined) {
+  const v = String(value ?? "").trim().slice(0, 300);
+  return v.length >= 5 ? v : (zone?.defaultAddress ?? `Trung tâm ${zone?.name ?? ""}`.trim());
+}
 
 function zoneOf(ctx: Ctx, q: unknown) {
   const s = plain(String(q ?? ""));
@@ -183,11 +177,11 @@ async function runTool(ctx: Ctx, name: string, args: Record<string, unknown>): P
       const o = args.origin ? zoneOf(ctx, args.origin) : null;
       const d = args.destination ? zoneOf(ctx, args.destination) : null;
       const trips = await listOpenEmptyTrips({ originZoneId: o?.id, destinationZoneId: d?.id, limit: 8 });
-      if (!trips.length) return "Hiện không có chuyến xe rỗng phù hợp.";
+      if (!trips.length) return "Hiện không có chuyến có sẵn phù hợp.";
       return trips
         .map(
           (t) =>
-            `- trip_id ${t.id}: ${t.originZone.name} → ${t.destinationZone.name}, đón từ ${formatDateTime(earliestPickup(t, rules.minLeadHours))} đến ${formatDateTime(t.departTo)}, ${VEHICLE_LABELS[t.vehicle.vehicleType]}, giá ${formatVnd(t.price)} (giá thường ${formatVnd(t.referencePrice)})${t.note ? `, tài xế ghi chú: ${t.note}` : ""}`,
+            `- trip_id ${t.id}: ${t.originZone.name} → ${t.destinationZone.name}, đón ${tripPickup(t, rules.minLeadHours) ? formatDateTime(tripPickup(t, rules.minLeadHours)!) : "(hết giờ đặt)"}, ${VEHICLE_LABELS[t.vehicle.vehicleType]}, giá đề xuất ${formatVnd(t.price)}${t.note ? `, tài xế ghi chú: ${t.note}` : ""}`,
         )
         .join("\n");
     }
@@ -210,8 +204,8 @@ async function runTool(ctx: Ctx, name: string, args: Record<string, unknown>): P
         offeredPrice: Math.round(Number(args.offered_price)),
         fullName: String(args.full_name ?? "").trim().slice(0, 100),
         phone,
-        pickupAddress: String(args.pickup_address ?? "").trim().slice(0, 300),
-        dropoffAddress: String(args.dropoff_address ?? "").trim().slice(0, 300),
+        pickupAddress: addressOr(args.pickup_address, o),
+        dropoffAddress: addressOr(args.dropoff_address, d),
         passengerCount: Math.max(1, Math.round(Number(args.passenger_count) || 1)),
         note: args.note ? String(args.note).slice(0, 500) : null,
         source: "ZALO",
@@ -223,11 +217,13 @@ async function runTool(ctx: Ctx, name: string, args: Record<string, unknown>): P
       return `Đã tạo đơn ${res.code}. Link theo dõi: ${appUrl()}/don/${res.code}?t=${res.token} . Đơn đang chờ tài xế nhận; có tài xế, khách sẽ được nhắn qua Zalo này để chọn cọc ${rules.feePercent}% hoặc thanh toán toàn bộ trong ${rules.paymentTimeoutMinutes} phút.`;
     }
     case "book_empty_trip": {
-      const time = vnTime(args.pickup_time);
       const phone = normalizePhone(String(args.phone ?? ""));
       const tripId = String(args.trip_id ?? "");
       if (!/^[0-9a-f-]{36}$/.test(tripId)) return "Lỗi: trip_id không hợp lệ, gọi find_empty_trips trước.";
-      if (!time) return "Lỗi: giờ đón không hợp lệ, cần dạng YYYY-MM-DD HH:mm.";
+      const trip = await db.query.emptyTrips.findFirst({ where: eq(schema.emptyTrips.id, tripId) });
+      if (!trip) return "Lỗi: không tìm thấy chuyến, gọi find_empty_trips lại.";
+      const time = tripPickup(trip, rules.minLeadHours);
+      if (!time) return "Chuyến này đã hết giờ đặt.";
       if (!phone) return "Lỗi: số điện thoại không hợp lệ, hỏi lại khách.";
       if (ctx.dryRun) return `(Chạy thử, không giữ chỗ thật) Sẽ giữ chỗ chuyến ${tripId}, đón ${formatDateTime(time)}.`;
       const res = await bookEmptyTrip({
@@ -235,8 +231,8 @@ async function runTool(ctx: Ctx, name: string, args: Record<string, unknown>): P
         pickupTime: time,
         fullName: String(args.full_name ?? "").trim().slice(0, 100),
         phone,
-        pickupAddress: String(args.pickup_address ?? "").trim().slice(0, 300),
-        dropoffAddress: String(args.dropoff_address ?? "").trim().slice(0, 300),
+        pickupAddress: addressOr(args.pickup_address, ctx.zones.find((z) => z.id === trip.originZoneId)),
+        dropoffAddress: addressOr(args.dropoff_address, ctx.zones.find((z) => z.id === trip.destinationZoneId)),
         passengerCount: Math.max(1, Math.round(Number(args.passenger_count) || 1)),
         note: args.note ? String(args.note).slice(0, 500) : null,
         source: "ZALO",
@@ -291,18 +287,18 @@ Bây giờ là ${formatDateTime(now)} (giờ Việt Nam, ${toVnLocal(now).slice(
 ${ctx.displayName ? `Khách trên Zalo tên: ${ctx.displayName}.` : ""}
 
 Vùng đang phục vụ (mã: tên): ${ctx.zones.map((z) => `${z.code}: ${z.name}`).join("; ")}.
-Hạng xe: 4_SEAT (Xe 4 chỗ), 7_SEAT (Xe 7 chỗ), 9_LIMOUSINE (Limousine 9 chỗ).
+Hạng xe: 4_SEAT (Xe 4 chỗ), 7_SEAT (Xe 7 chỗ). HTX không nhận xe lớn hơn 7 chỗ.
 
 Cách đặt xe:
 - Đặt xe thường: khách đề xuất giá (thấp hơn giá tham khảo tối đa ${formatVnd(rules.maxDiscount)}), tài xế HTX đồng ý thì nhận. Có tài xế nhận, khách cọc ${rules.feePercent}% hoặc trả toàn bộ qua VietQR trong ${rules.paymentTimeoutMinutes} phút; phần còn lại trả tài xế khi đi. Đặt trước giờ đón ít nhất ${rules.minLeadHours} giờ.
-- Chuyến xe rỗng: tài xế chạy chiều về bán rẻ cả xe, giá cố định, khách chọn giờ đón trong khung tài xế khai, giữ chỗ ngay. Nên gợi ý khi khách hỏi giá rẻ hoặc tuyến có chuyến xe rỗng.
+- Chuyến có sẵn: tài xế HTX đã đăng tuyến, giờ chạy và giá đề xuất; khách đặt là giữ chỗ ngay, không phải chờ tài xế nhận. Nên tìm (find_empty_trips) khi khách hỏi tuyến và giờ gần với chuyến có sẵn. Không gọi là "xe rỗng".
 - Huỷ: còn từ ${rules.freeCancelHours} giờ trước giờ đón được hoàn toàn bộ; huỷ muộn hơn khi đã có tài xế thì HTX giữ tiền cọc. Chi tiết: ${appUrl()}/chinh-sach
 - Khách tự đặt trên web cũng được: ${appUrl()}
 
 Quy tắc:
 - Trả lời tiếng Việt, ngắn gọn, thân thiện, văn bản thường (Zalo không hiển thị markdown, không dùng **, #, bảng).
 - Không tự bịa giá hay chuyến: luôn dùng quote_price / find_empty_trips.
-- Cần đủ: tuyến (vùng đi, vùng đến), ngày giờ đón, hạng xe, số khách, địa chỉ đón cụ thể, địa chỉ trả cụ thể, họ tên, số điện thoại, giá. Hỏi từng ít một, đừng hỏi dồn quá 2 thứ mỗi lần.
+- Cần đủ: tuyến (vùng đi, vùng đến), ngày giờ đón, hạng xe, số khách, địa chỉ đón, địa chỉ trả (khách không muốn nói thì để trống, app dùng địa chỉ mặc định của vùng và tài xế gọi hẹn), họ tên, số điện thoại, giá. Hỏi từng ít một, đừng hỏi dồn quá 2 thứ mỗi lần.
 - Trước khi gọi create_booking hoặc book_empty_trip: đọc lại toàn bộ thông tin và hỏi khách "Xác nhận đặt?". Chỉ gọi khi khách đồng ý rõ ràng.
 - Sau khi tạo đơn: gửi mã đơn và link theo dõi, nói bước tiếp theo.
 - Không hứa điều HTX chưa có (giảm giá thêm, ghép khách, xuất hoá đơn ngay). Câu hỏi ngoài đặt xe, khiếu nại, đổi/huỷ đơn đã thanh toán: gọi call_staff${company.hotline ? ` và đưa hotline ${company.hotline}` : ""}.`;
@@ -324,7 +320,7 @@ export type AgentResult = { reply: string; orderId: string | null };
 export async function runBookingAgent(zaloUserId: string, userText: string, opts: { displayName?: string | null; dryRun?: boolean } = {}): Promise<AgentResult> {
   const ai = await getSetting("ai");
   if (!ai.apiKey) throw new Error("Chưa nhập API key OpenRouter");
-  const zones = await db.query.zones.findMany({ where: eq(schema.zones.active, true), columns: { id: true, name: true, code: true } });
+  const zones = await db.query.zones.findMany({ where: eq(schema.zones.active, true), columns: { id: true, name: true, code: true, defaultAddress: true } });
   const ctx: Ctx = { zaloUserId, displayName: opts.displayName ?? null, dryRun: Boolean(opts.dryRun), zones, createdOrderId: null };
 
   return db.transaction(async (tx) => {

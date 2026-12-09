@@ -1,12 +1,14 @@
 import Link from "next/link";
-import { ArrowRight, BadgeCheck, FileText, HandCoins, MousePointerClick, Route, ShieldCheck, Wallet } from "lucide-react";
+import { ArrowRight, BadgeCheck, FileText, HandCoins, MousePointerClick, ShieldCheck, Wallet } from "lucide-react";
+import { TripCard } from "@/components/site/trip-card";
+import { listOpenEmptyTrips } from "@/lib/empty-trips";
 import { VEHICLE_LABELS, VEHICLE_TYPES, formatVnd } from "@/lib/labels";
 import { getSetting } from "@/lib/settings";
 import { getBookingData } from "@/lib/site";
 import { BookingForm } from "./booking-form";
 
-// Bảng giá đổi trong trang quản trị gọi revalidatePath("/").
-export const revalidate = 3600;
+// Bảng giá đổi trong trang quản trị gọi revalidatePath("/"); chuyến tài xế đăng đổi thường nên làm mới mỗi phút.
+export const revalidate = 60;
 
 const STEPS = [
   { icon: MousePointerClick, title: "Đặt xe & trả giá", text: "Chọn tuyến, giờ đón, hạng xe. Muốn rẻ hơn thì tự đề xuất giá." },
@@ -16,10 +18,11 @@ const STEPS = [
 ];
 
 export default async function Home() {
-  const [{ zones, routes }, rules, company] = await Promise.all([
+  const [{ zones, routes }, rules, company, trips] = await Promise.all([
     getBookingData(),
     getSetting("booking_rules"),
     getSetting("company"),
+    listOpenEmptyTrips({ limit: 4 }),
   ]);
 
   // Bảng giá tham khảo: các tuyến đi từ vùng đầu tiên (TP.HCM).
@@ -46,7 +49,7 @@ export default async function Home() {
             </h1>
             <p className="mt-3 text-sm text-white/70 sm:hidden">Tài xế HTX · xe có phù hiệu · hợp đồng điện tử.</p>
             <p className="mt-4 hidden max-w-lg text-white/70 sm:block">
-              Xe 4, 7 chỗ và Limousine 9 chỗ từ TP.HCM đi Vũng Tàu, Phan Thiết, Đà Lạt, Cần Thơ, Trà Vinh, Cần Giờ.
+              Xe 4 chỗ, 7 chỗ từ TP.HCM đi Vũng Tàu, Phan Thiết, Đà Lạt, Cần Thơ, Trà Vinh, Cần Giờ.
               Tài xế thuộc hợp tác xã, xe có phù hiệu, hợp đồng vận chuyển điện tử cho mọi chuyến.
             </p>
             <ul className="mt-6 hidden gap-3 text-sm text-white/80 sm:grid">
@@ -79,25 +82,26 @@ export default async function Home() {
         </div>
       </section>
 
-      <section className="mx-auto max-w-6xl px-4 pt-8">
-        <Link
-          href="/xe-rong"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-primary/30 bg-primary/5 p-4 transition-colors hover:border-primary sm:p-5"
-        >
-          <span className="flex items-center gap-3">
-            <Route className="size-8 shrink-0 text-primary" />
-            <span>
-              <span className="block font-heading text-lg font-semibold">Chuyến xe rỗng giá rẻ</span>
-              <span className="block text-sm text-muted-foreground">
-                Tài xế HTX chạy chiều về không có khách, bán rẻ cả xe. Đặt là giữ chỗ ngay.
-              </span>
-            </span>
-          </span>
-          <span className="flex items-center gap-1 font-medium text-primary">
-            Xem chuyến <ArrowRight className="size-4" />
-          </span>
-        </Link>
-      </section>
+      {trips.length > 0 && (
+        <section className="mx-auto max-w-6xl px-4 pt-10">
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <h2 className="font-heading text-2xl font-bold">Chuyến có sẵn</h2>
+              <p className="mt-1 text-sm text-muted-foreground">Tài xế HTX đã lên lịch. Hợp giờ thì đặt là giữ chỗ ngay.</p>
+            </div>
+            <Link href="/chuyen-xe" className="flex items-center gap-1 text-sm font-medium text-primary">
+              Xem tất cả <ArrowRight className="size-4" />
+            </Link>
+          </div>
+          <ul className="mt-4 grid gap-3 lg:grid-cols-2">
+            {trips.map((t) => (
+              <li key={t.id}>
+                <TripCard trip={t} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section className="mx-auto max-w-6xl px-4 py-12">
         <h2 className="font-heading text-2xl font-bold">Đặt xe trong 4 bước</h2>

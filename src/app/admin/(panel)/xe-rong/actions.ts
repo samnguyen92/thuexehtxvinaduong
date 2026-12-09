@@ -11,6 +11,7 @@ export async function adminCancelEmptyTrip(tripId: string): Promise<ActionResult
   const res = await cancelEmptyTrip(z.uuid().parse(tripId), null);
   if (!res.ok) return res;
   revalidatePath("/admin/xe-rong");
-  revalidatePath("/xe-rong");
-  return { ok: true, message: "Đã huỷ chuyến xe rỗng" };
+  revalidatePath("/chuyen-xe");
+  revalidatePath("/");
+  return { ok: true, message: "Đã huỷ chuyến" };
 }

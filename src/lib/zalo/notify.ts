@@ -27,7 +27,7 @@ export const ZALO_KIND_LABELS: Record<string, string> = {
   payment_short: "Chuyển thiếu tiền",
   payment_refund: "Tiền cần hoàn",
   bank_unmatched: "Tiền vào chưa rõ đơn",
-  empty_trip_booked: "Khách đặt xe rỗng",
+  empty_trip_booked: "Khách đặt chuyến tài xế đăng",
   ai_reply: "AI trả lời",
   cancelled: "Huỷ đơn",
   remind_raise: "Nhắc tăng giá",
@@ -205,7 +205,7 @@ export function notifyEmptyTripBooked(orderId: string) {
       [customerOf(o)],
       "empty_trip_booked",
       [
-        `Đã giữ chỗ chuyến xe rỗng ${o.code} (${route(o)}), đón ${formatDateTime(o.pickupTime)}, giá ${formatVnd(o.totalPrice)}.`,
+        `Đã giữ chỗ chuyến ${o.code} (${route(o)}), đón ${formatDateTime(o.pickupTime)}, giá ${formatVnd(o.totalPrice)}.`,
         `Xe: ${VEHICLE_LABELS[o.vehicleType]} ${vehicleLine(o)}`,
         `Vui lòng chọn cọc hoặc thanh toán toàn bộ và chuyển khoản${deadline} để giữ chuyến:`,
         trackingUrl(o),
@@ -215,13 +215,13 @@ export function notifyEmptyTripBooked(orderId: string) {
     await sendAll(
       [driverOf(o)],
       "empty_trip_booked",
-      `Có khách đặt chuyến xe rỗng của bạn: ${o.code} (${route(o)}), đón ${formatDateTime(o.pickupTime)}, ${o.passengerCount} khách, giá ${formatVnd(o.totalPrice)} (bạn nhận ${formatVnd(o.driverNetIncome)}). Chờ khách chuyển khoản, HTX sẽ báo khi xác nhận.`,
+      `Có khách đặt chuyến bạn đã đăng: ${o.code} (${route(o)}), đón ${formatDateTime(o.pickupTime)}, ${o.passengerCount} khách, giá ${formatVnd(o.totalPrice)} (bạn nhận ${formatVnd(o.driverNetIncome)}). Chờ khách chuyển khoản, HTX sẽ báo khi xác nhận.`,
       o.id,
     );
     await sendAll(
       await admins(),
       "empty_trip_booked",
-      `Khách đặt chuyến xe rỗng của ${o.driver?.fullName ?? "tài xế"}: ${o.code} (${route(o)}), ${formatVnd(o.totalPrice)}. Chờ khách chuyển khoản.\n${appUrl()}/admin/don-hang/${o.id}`,
+      `Khách đặt chuyến đã đăng của ${o.driver?.fullName ?? "tài xế"}: ${o.code} (${route(o)}), ${formatVnd(o.totalPrice)}. Chờ khách chuyển khoản.\n${appUrl()}/admin/don-hang/${o.id}`,
       o.id,
     );
   });

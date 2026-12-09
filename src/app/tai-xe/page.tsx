@@ -9,12 +9,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { db, schema } from "@/db";
 import { requireDriver } from "@/lib/driver-auth";
-import { ORDER_STATUS_LABELS, VEHICLE_LABELS, formatVnd } from "@/lib/labels";
+import { ORDER_STATUS_LABELS, VEHICLE_LABELS, formatVnd, isBookableVehicle } from "@/lib/labels";
 import { expireOverdueOrders } from "@/lib/orders";
 import { formatPhone } from "@/lib/phone";
 import { formatDateTime, timeAgo, nowMs, toVnLocal } from "@/lib/time";
 import { expireEmptyTrips } from "@/lib/empty-trips";
 import { EMPTY_TRIP_STATUS_LABELS } from "@/lib/labels";
+import { tripTimeText } from "@/components/site/trip-card";
 import { CancelEmptyTripButton, EmptyTripForm } from "./empty-trip-form";
 import { cn } from "@/lib/utils";
 import { driverLogout } from "./dang-nhap/actions";
@@ -103,7 +104,7 @@ export default async function DriverHome({ searchParams }: PageProps<"/tai-xe">)
           {[
             { key: "open", href: "/tai-xe", label: `Đơn mới (${open.length})` },
             { key: "mine", href: "/tai-xe?tab=cua-toi", label: `Chuyến của tôi${activeMine ? ` (${activeMine})` : ""}` },
-            { key: "empty", href: "/tai-xe?tab=xe-rong", label: "Xe rỗng" },
+            { key: "empty", href: "/tai-xe?tab=xe-rong", label: "Đăng chuyến" },
             { key: "ledger", href: "/tai-xe?tab=cong-no", label: "Công nợ" },
           ].map((t) => (
             <Link
@@ -176,13 +177,13 @@ export default async function DriverHome({ searchParams }: PageProps<"/tai-xe">)
           <>
             <EmptyTripForm
               zones={empty.zones}
-              vehicles={vehicles}
+              vehicles={vehicles.filter((v) => isBookableVehicle(v.vehicleType))}
               prices={empty.prices}
               minPercent={empty.rules.emptyTripMinPercent}
-              minLocal={toVnLocal(new Date(nowMs() + empty.rules.minLeadHours * 3600_000))}
+              minDate={toVnLocal(new Date(nowMs() + empty.rules.minLeadHours * 3600_000)).slice(0, 10)}
             />
             <section className="grid gap-2">
-              <h2 className="px-1 text-sm font-medium text-muted-foreground">Chuyến xe rỗng của bạn</h2>
+              <h2 className="px-1 text-sm font-medium text-muted-foreground">Chuyến bạn đã đăng</h2>
               {empty.trips.length === 0 && (
                 <p className="rounded-xl border border-dashed bg-background p-6 text-center text-sm text-muted-foreground">Chưa đăng chuyến nào.</p>
               )}
@@ -193,11 +194,9 @@ export default async function DriverHome({ searchParams }: PageProps<"/tai-xe">)
                       {t.originZone.name} → {t.destinationZone.name}
                     </p>
                     <p className="text-muted-foreground">
-                      Đón {formatDateTime(t.departFrom)} – {formatDateTime(t.departTo).slice(-5)} · {t.vehicle.licensePlate}
+                      {tripTimeText(t)} · {t.vehicle.licensePlate}
                     </p>
-                    <p>
-                      {formatVnd(t.price)} <span className="text-muted-foreground line-through">{formatVnd(t.referencePrice)}</span>
-                    </p>
+                    <p>Giá đề xuất {formatVnd(t.price)}</p>
                   </div>
                   <div className="grid shrink-0 justify-items-end gap-1">
                     <Badge variant={t.status === "OPEN" ? "default" : t.status === "BOOKED" ? "secondary" : "outline"}>

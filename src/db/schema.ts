@@ -92,6 +92,8 @@ export const zones = pgTable("zones", {
   code: text().notNull().unique(), // vd: HCM, VUNG_TAU
   name: text().notNull(), // vd: TP. Hồ Chí Minh
   province: text(),
+  /** Địa chỉ đón/trả điền sẵn cho khách ở trang đặt xe (khách vẫn sửa được). */
+  defaultAddress: text(),
   sortOrder: integer().notNull().default(0),
   active: boolean().notNull().default(true),
   createdAt: createdAt(),
