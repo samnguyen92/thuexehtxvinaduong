@@ -1,11 +1,13 @@
 import Link from "next/link";
+import { dict, lp, type Locale } from "@/i18n";
 import type { Company } from "@/lib/settings";
 
-export function SiteFooter({ company }: { company: Company }) {
+export function SiteFooter({ company, lang }: { company: Company; lang: Locale }) {
+  const t = dict(lang).footer;
   const lines = [
-    company.taxCode && `Mã số thuế: ${company.taxCode}`,
-    company.transportLicense && `Giấy phép kinh doanh vận tải: ${company.transportLicense}`,
-    company.address && `Địa chỉ: ${company.address}`,
+    company.taxCode && `${t.taxCode}: ${company.taxCode}`,
+    company.transportLicense && `${t.license}: ${company.transportLicense}`,
+    company.address && `${t.address}: ${company.address}`,
     company.hotline && `Hotline: ${company.hotline}`,
     company.email && `Email: ${company.email}`,
   ].filter(Boolean);
@@ -21,19 +23,19 @@ export function SiteFooter({ company }: { company: Company }) {
           </ul>
         </div>
         <div className="flex flex-col gap-2 sm:items-end">
-          <Link href="/chinh-sach" className="hover:text-white">
-            Chính sách đặt xe & huỷ chuyến
+          <Link href={lp(lang, "/chinh-sach")} className="hover:text-white">
+            {t.policy}
           </Link>
-          <Link href="/tra-cuu" className="hover:text-white">
-            Tra cứu đơn
+          <Link href={lp(lang, "/tra-cuu")} className="hover:text-white">
+            {t.lookup}
           </Link>
           <Link href="/tai-xe" className="hover:text-white">
-            Dành cho tài xế HTX
+            {t.drivers}
           </Link>
         </div>
       </div>
       <p className="border-t border-white/10 py-4 text-center text-xs text-white/40">
-        © {new Date().getFullYear()} {company.shortName}. Xe hợp đồng có phù hiệu, hợp đồng vận chuyển điện tử cho mọi chuyến.
+        © {new Date().getFullYear()} {company.shortName}. {t.tagline}
       </p>
     </footer>
   );

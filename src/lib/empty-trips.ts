@@ -158,7 +158,10 @@ export type BookEmptyTripInput = {
   note: string | null;
   source: "WEB" | "ZALO" | "ADMIN";
   ipHash: string | null;
+  /** Đơn đặt qua Zalo (AI): gắn luôn Zalo của khách để nhận thông báo. */
   zaloUserId?: string | null;
+  /** Ngôn ngữ trang khách lúc đặt. */
+  locale?: "vi" | "en";
 };
 
 /**
@@ -233,6 +236,7 @@ export async function bookEmptyTrip(input: BookEmptyTripInput): Promise<Result<{
         paymentDeadline: new Date(now + rules.paymentTimeoutMinutes * 60_000),
         ipHash: input.ipHash,
         zaloUserId: input.zaloUserId ?? null,
+        locale: input.locale ?? "vi",
         emptyTripId: trip.id,
       })
       .returning({ id: schema.orders.id });

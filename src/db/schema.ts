@@ -91,6 +91,8 @@ export const zones = pgTable("zones", {
   id: id(),
   code: text().notNull().unique(), // vd: HCM, VUNG_TAU
   name: text().notNull(), // vd: TP. Hồ Chí Minh
+  /** Tên hiển thị ở trang tiếng Anh, vd "Ho Chi Minh City". Trống thì dùng tên tiếng Việt. */
+  nameEn: text(),
   province: text(),
   /** Địa chỉ đón/trả điền sẵn cho khách ở trang đặt xe (khách vẫn sửa được). */
   defaultAddress: text(),
@@ -175,6 +177,8 @@ export const orders = pgTable(
     trackingToken: text().notNull(),
     source: orderSource().notNull().default("WEB"),
     status: orderStatus().notNull().default("PENDING_DRIVER"),
+    /** Ngôn ngữ trang khách lúc đặt ("vi" | "en"): link theo dõi gửi khách mở đúng ngôn ngữ. */
+    locale: text().notNull().default("vi"),
 
     customerId: uuid()
       .notNull()

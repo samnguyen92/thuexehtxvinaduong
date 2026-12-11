@@ -2,6 +2,7 @@
 
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { useT } from "@/i18n/client";
 import { cn } from "@/lib/utils";
 
 /** Các mốc giờ cách nhau 15 phút: "00:00", "00:15", ... "23:45". */
@@ -34,6 +35,7 @@ export function DateTimePicker({
   invalid?: boolean;
   className?: string;
 }) {
+  const t = useT();
   const [date = "", time = ""] = value.split("T");
   const set = (d: string, t: string) => onChange(d && t ? `${d}T${t}` : d ? `${d}T` : t ? `T${t}` : "");
   return (
@@ -46,17 +48,17 @@ export function DateTimePicker({
         min={minDate}
         onChange={(e) => set(e.target.value, time)}
         aria-invalid={invalid || undefined}
-        aria-label="Ngày"
+        aria-label={t.common.day}
         className="h-11 text-base"
       />
       <NativeSelect
         value={time}
         onChange={(e) => set(date, e.target.value)}
         aria-invalid={invalid || undefined}
-        aria-label="Giờ"
+        aria-label={t.common.time}
         className="h-11 text-base"
       >
-        <option value="">Giờ</option>
+        <option value="">{t.common.time}</option>
         {TIMES.map((t) => (
           <option key={t} value={t}>
             {t}

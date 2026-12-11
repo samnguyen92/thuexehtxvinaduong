@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Check, Copy } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { useT } from "@/i18n/client";
 
 export function CopyButton({
   text,
@@ -19,21 +20,22 @@ export function CopyButton({
   className?: string;
 }) {
   const [done, setDone] = useState(false);
+  const t = useT().common;
   return (
     <Button
       type="button"
       size={size}
       variant={variant}
       className={className}
-      aria-label={label ?? "Sao chép"}
+      aria-label={label ?? t.copy}
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(text);
           setDone(true);
-          toast.success("Đã sao chép");
+          toast.success(t.copied);
           setTimeout(() => setDone(false), 1500);
         } catch {
-          toast.error("Không sao chép được, hãy chọn và sao chép tay");
+          toast.error(t.copyFailed);
         }
       }}
     >

@@ -24,8 +24,23 @@ const dateTimeFmt = new Intl.DateTimeFormat("vi-VN", {
 });
 const timeFmt = new Intl.DateTimeFormat("vi-VN", { timeZone: VN_TZ, hour: "2-digit", minute: "2-digit" });
 
-/** "T5, 24/12/2026 07:30" */
-export function formatDateTime(d: Date) {
+const dateTimeFmtEn = new Intl.DateTimeFormat("en-GB", {
+  timeZone: VN_TZ,
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+/** "T5, 24/12/2026 07:30"; tiếng Anh: "Thu, 24 Dec 2026 07:30". */
+export function formatDateTime(d: Date, lang: "vi" | "en" = "vi") {
+  if (lang === "en") {
+    const p = Object.fromEntries(dateTimeFmtEn.formatToParts(d).map((x) => [x.type, x.value]));
+    return `${p.weekday}, ${p.day} ${p.month} ${p.year} ${p.hour}:${p.minute}`;
+  }
   const parts = Object.fromEntries(dateTimeFmt.formatToParts(d).map((p) => [p.type, p.value]));
   return `${parts.weekday}, ${parts.day}/${parts.month}/${parts.year} ${parts.hour}:${parts.minute}`;
 }
@@ -44,9 +59,10 @@ export function timeAgo(d: Date, now = Date.now()) {
   return `${Math.floor(h / 24)} ngày trước`;
 }
 
-export function formatDuration(minutes: number) {
+export function formatDuration(minutes: number, lang: "vi" | "en" = "vi") {
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
+  if (lang === "en") return h ? `${h} h${m ? ` ${m} min` : ""}` : `${m} min`;
   return h ? `${h} giờ${m ? ` ${m} phút` : ""}` : `${m} phút`;
 }
 

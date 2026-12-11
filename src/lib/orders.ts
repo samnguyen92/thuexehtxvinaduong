@@ -73,6 +73,8 @@ export type NewOrderInput = {
   ipHash: string | null;
   /** Đơn đặt qua Zalo (AI): gắn luôn Zalo của khách để nhận thông báo. */
   zaloUserId?: string | null;
+  /** Ngôn ngữ trang khách lúc đặt. */
+  locale?: "vi" | "en";
 };
 
 export async function createOrder(input: NewOrderInput): Promise<Result<{ code: string; token: string; orderId: string }>> {
@@ -157,6 +159,7 @@ export async function createOrder(input: NewOrderInput): Promise<Result<{ code: 
         ...money,
         ipHash: input.ipHash,
         zaloUserId: input.zaloUserId ?? null,
+        locale: input.locale ?? "vi",
       })
       .returning({ id: schema.orders.id });
     await logEvent(tx, {

@@ -39,7 +39,8 @@ export const ZALO_KIND_LABELS: Record<string, string> = {
 };
 
 const appUrl = () => process.env.APP_URL ?? "";
-export const trackingUrl = (o: { code: string; trackingToken: string }) => `${appUrl()}/don/${o.code}?t=${o.trackingToken}`;
+export const trackingUrl = (o: { code: string; trackingToken: string; locale?: string }) =>
+  `${appUrl()}${o.locale === "en" ? "/en" : ""}/don/${o.code}?t=${o.trackingToken}`;
 
 type Recipient = { type: ZaloTarget; id: string | null; zaloUserId: string };
 

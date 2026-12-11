@@ -50,6 +50,13 @@
       "when": 1796850714407,
       "tag": "0006_zone_default_address",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796970460566,
+      "tag": "0007_i18n",
+      "breakpoints": true
     }
   ]
 }

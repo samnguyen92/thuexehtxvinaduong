@@ -16,7 +16,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
-import { logout } from "@/app/admin/login/actions";
+import { logout } from "@/app/(app)/admin/login/actions";
 import { cn } from "@/lib/utils";
 import { NAV_ITEMS } from "./nav-items";
 

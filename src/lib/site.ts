@@ -4,7 +4,7 @@ import { db, schema } from "@/db";
 import type { VehicleType } from "@/db/schema";
 import { isBookableVehicle } from "@/lib/labels";
 
-export type BookingZone = { id: string; name: string; defaultAddress: string | null };
+export type BookingZone = { id: string; name: string; nameEn: string | null; defaultAddress: string | null };
 export type BookingRoute = {
   originZoneId: string;
   destinationZoneId: string;
@@ -20,7 +20,7 @@ export async function getBookingData() {
     db.query.zones.findMany({
       where: eq(schema.zones.active, true),
       orderBy: [asc(schema.zones.sortOrder), asc(schema.zones.name)],
-      columns: { id: true, name: true, defaultAddress: true },
+      columns: { id: true, name: true, nameEn: true, defaultAddress: true },
     }),
     db.query.routePrices.findMany({
       where: eq(schema.routePrices.active, true),

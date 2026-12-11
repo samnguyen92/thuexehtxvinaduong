@@ -32,7 +32,7 @@ Triển khai: xem [docs/huong-dan-trien-khai.md](docs/huong-dan-trien-khai.md).
 
 | Đường dẫn | Ai dùng |
 |---|---|
-| `/` | Khách đặt xe, trả giá |
+| `/` (`/en`) | Khách đặt xe, trả giá (bản tiếng Anh dưới `/en`) |
 | `/don/[mã]?t=...` | Khách theo dõi đơn, chọn cọc/thanh toán toàn bộ, quét VietQR, tải hợp đồng |
 | `/tra-cuu` | Khách tìm lại đơn bằng mã + SĐT |
 | `/chuyen-xe` | Khách xem và giữ chỗ chuyến tài xế đăng ("Chuyến có sẵn", cũng hiện trên trang chủ). `/xe-rong` chuyển về đây |
@@ -73,6 +73,16 @@ thanh toán với tài xế đó; khách huỷ hoặc quá hạn thanh toán th�
 - Giờ đón chọn theo mốc 15 phút (ngày + danh sách giờ).
 - Khách gõ thẳng giá muốn trả hoặc bấm − + (bước 50.000đ), trong khoảng giá thấp nhất đến giá tham khảo.
 - Mỗi vùng có địa chỉ mặc định (admin → Vùng & bảng giá), điền sẵn ở ô địa chỉ đón/trả; khách sửa nếu muốn đón tận nơi.
+
+## Tiếng Anh
+
+- Trang khách có bản tiếng Anh dưới `/en` (`/en`, `/en/chuyen-xe`, `/en/don/[mã]`, `/en/tra-cuu`, `/en/chinh-sach`).
+  Tiếng Việt vẫn là mặc định, không có tiền tố; `/vi/...` chuyển về đường dẫn không tiền tố. Nút VI/EN ở đầu trang.
+- Chữ trên trang nằm ở `src/i18n/vi.ts` và `src/i18n/en.ts` (bản tiếng Anh phải có đủ khoá như bản tiếng Việt).
+  Thông báo lỗi từ server được dịch qua `src/i18n/errors.ts`; câu chưa có trong bảng sẽ hiện tiếng Việt.
+- Tên vùng tiếng Anh sửa ở admin → Vùng & bảng giá (để trống thì dùng tên tiếng Việt). Địa chỉ mặc định giữ tiếng Việt vì tài xế đọc.
+- Đơn lưu ngôn ngữ khách dùng khi đặt (`orders.locale`); link theo dõi trong tin Zalo mở đúng ngôn ngữ đó.
+- Admin, trang tài xế, tin Zalo và hợp đồng PDF chỉ có tiếng Việt.
 
 ## Tác vụ định kỳ
 
