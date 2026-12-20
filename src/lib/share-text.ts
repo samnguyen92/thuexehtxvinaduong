@@ -23,7 +23,7 @@ export function driverShareText(o: {
     `📍 Đón: ${o.pickupAddress}`,
     o.note ? `📝 ${o.note}` : null,
     `💰 Giá ${formatVnd(o.totalPrice)} · tài xế nhận ${formatVnd(o.driverNetIncome)}`,
-    `👉 Nhận đơn: ${process.env.APP_URL ?? ""}/tai-xe`,
+    `👉 Nhận đơn: ${process.env.APP_URL ?? ""}/tai-xe/don/${o.code}`,
   ]
     .filter(Boolean)
     .join("\n");

@@ -55,7 +55,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/admin/don
         tab.key === "can-hoan" ? refundPending : undefined,
       ),
       orderBy: tab.key === "hoan-thanh" || tab.key === "da-huy" ? [desc(schema.orders.updatedAt)] : [asc(schema.orders.pickupTime)],
-      with: { customer: true, driver: true, vehicle: true, originZone: true, destinationZone: true },
+      with: { customer: true, driver: true, vehicle: true, originZone: true, destinationZone: true, driverRequests: { columns: { status: true } } },
       limit: 200,
     }),
     getSetting("booking_rules"),
@@ -143,6 +143,9 @@ export default async function OrdersPage({ searchParams }: PageProps<"/admin/don
                       <span className={cn("flex items-center gap-1 text-sm", late && "font-medium text-destructive")}>
                         {late && <AlertTriangle className="size-4" />}
                         {timeAgo(o.createdAt)}
+                        {o.driverRequests.some((r) => r.status === "PENDING") && (
+                          <Badge>{o.driverRequests.filter((r) => r.status === "PENDING").length} tài xế đăng ký</Badge>
+                        )}
                       </span>
                     ) : o.driver ? (
                       <>

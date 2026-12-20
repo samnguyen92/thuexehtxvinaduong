@@ -1,9 +1,10 @@
-import { Banknote, Bot, Car, ClipboardList, MessageCircle, Route, Settings, Tags, Users, type LucideIcon } from "lucide-react";
+import { Banknote, Bot, Car, ClipboardList, FileText, MessageCircle, MessagesSquare, Route, Settings, Tags, Users, type LucideIcon } from "lucide-react";
 
 export type NavItem = { href: string; label: string; icon: LucideIcon };
 
 export const NAV_ITEMS: NavItem[] = [
   { href: "/admin/don-hang", label: "Đơn đặt xe", icon: ClipboardList },
+  { href: "/admin/chat", label: "Chat khách hàng", icon: MessagesSquare },
   { href: "/admin/xe-rong", label: "Chuyến tài xế đăng", icon: Route },
   { href: "/admin/thanh-toan", label: "Thanh toán tự động", icon: Banknote },
   { href: "/admin/tai-xe", label: "Tài xế", icon: Users },
@@ -11,5 +12,6 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/admin/bang-gia", label: "Vùng & bảng giá", icon: Tags },
   { href: "/admin/zalo", label: "Zalo OA", icon: MessageCircle },
   { href: "/admin/ai", label: "AI đặt xe", icon: Bot },
+  { href: "/admin/tai-lieu", label: "Tài liệu cho AI", icon: FileText },
   { href: "/admin/cai-dat", label: "Cài đặt", icon: Settings },
 ];

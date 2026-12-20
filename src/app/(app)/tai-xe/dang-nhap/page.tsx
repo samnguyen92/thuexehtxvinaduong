@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Image from "next/image";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentDriver } from "@/lib/driver-auth";
 import { DriverLoginForm } from "./login-form";
@@ -17,6 +18,11 @@ export default async function DriverLoginPage() {
           <p className="text-sm text-muted-foreground">Đăng nhập bằng số điện thoại và mã 6 số admin cấp</p>
         </div>
         <DriverLoginForm />
+        <p className="mt-4 text-center text-sm">
+          <Link href="/tai-xe" className="text-muted-foreground underline">
+            Xem đơn đang chờ, không cần đăng nhập
+          </Link>
+        </p>
       </div>
     </main>
   );

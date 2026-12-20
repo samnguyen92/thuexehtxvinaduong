@@ -112,7 +112,7 @@ Không có cron thì việc huỷ vẫn chạy mỗi khi có người mở trang
 | `https://thuexe.vinaduong.com/api/health` | `{"ok":true,"db":"ok",...}` |
 | `https://thuexe.vinaduong.com/` | Trang đặt xe, bảng giá 6 tuyến |
 | `https://thuexe.vinaduong.com/admin` | Trang đăng nhập admin |
-| `https://thuexe.vinaduong.com/tai-xe` | Trang đăng nhập tài xế |
+| `https://thuexe.vinaduong.com/tai-xe` | Đơn chờ tài xế (xem không cần đăng nhập) |
 
 ## 8. Cấu hình trong trang admin
 

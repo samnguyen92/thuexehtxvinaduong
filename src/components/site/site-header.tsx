@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Phone, Route, Search } from "lucide-react";
+import { CarFront, Phone, Route, Search } from "lucide-react";
 import { dict, lp, type Locale } from "@/i18n";
 import { LangSwitch } from "./lang-switch";
 
@@ -28,6 +28,10 @@ export function SiteHeader({ hotline, lang }: { hotline: string; lang: Locale })
             <Search className="size-4" />
             <span className="hidden sm:inline">{t.lookup}</span>
           </Link>
+          <Link href="/tai-xe" className="hidden items-center gap-1.5 rounded-md px-3 py-2 text-white/80 hover:bg-white/10 hover:text-white md:flex">
+            <CarFront className="size-4" />
+            <span>{t.drivers}</span>
+          </Link>
           <Suspense>
             <LangSwitch lang={lang} />
           </Suspense>
@@ -42,6 +46,13 @@ export function SiteHeader({ hotline, lang }: { hotline: string; lang: Locale })
           )}
         </nav>
       </div>
+      {/* Điện thoại: hàng trên đã đầy, lối vào cho tài xế nằm ở dòng riêng. */}
+      <Link
+        href="/tai-xe"
+        className="flex items-center justify-center gap-1.5 border-t border-white/10 py-1.5 text-xs text-white/80 hover:text-white md:hidden"
+      >
+        <CarFront className="size-3.5" /> {dict(lang).footer.drivers}
+      </Link>
     </header>
   );
 }

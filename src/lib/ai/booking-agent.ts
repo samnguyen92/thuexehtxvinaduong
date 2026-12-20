@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { VehicleType } from "@/db/schema";
 import { bookEmptyTrip, listOpenEmptyTrips, tripPickup } from "@/lib/empty-trips";
@@ -7,10 +7,13 @@ import { ORDER_STATUS_LABELS, VEHICLE_LABELS, VEHICLE_SEATS, VEHICLE_TYPES, form
 import { createOrder } from "@/lib/orders";
 import { normalizePhone } from "@/lib/phone";
 import { minOfferPrice } from "@/lib/pricing";
-import { getSetting, patchSetting } from "@/lib/settings";
+import { getSetting, patchSetting, type AiSettings } from "@/lib/settings";
 import { getBookingData } from "@/lib/site";
 import { formatDateTime, parseVnLocal, toVnLocal } from "@/lib/time";
+import { documentContext, searchDocuments } from "./documents";
+import { faqPrompt } from "./faqs";
 import { chatTurn, type AiMessage, type ToolSpec } from "./openrouter";
+import { plain } from "./text";
 
 /** Giữ tối đa bấy nhiêu tin gần nhất làm ngữ cảnh (đủ cho một lần đặt xe). */
 const MAX_HISTORY = 30;
@@ -20,14 +23,6 @@ const MAX_STEPS = 6;
 const MAX_REPLY = 1900;
 
 const appUrl = () => process.env.APP_URL ?? "";
-const plain = (s: string) =>
-  s
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/đ/gi, "d")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
 
 const TOOLS: ToolSpec[] = [
   {
@@ -108,7 +103,7 @@ const TOOLS: ToolSpec[] = [
     type: "function",
     function: {
       name: "my_orders",
-      description: "Xem các đơn khách đã đặt qua Zalo này (trạng thái, link theo dõi).",
+      description: "Xem các đơn khách đã đặt trong cuộc chat này (trạng thái, link theo dõi).",
       parameters: { type: "object", properties: {} },
     },
   },
@@ -127,12 +122,25 @@ const TOOLS: ToolSpec[] = [
 ];
 
 type Ctx = {
-  zaloUserId: string;
+  /** null: khách chat trên website. */
+  zaloUserId: string | null;
+  web: { lang: "vi" | "en"; ipHash: string | null; orderIds: string[] } | null;
+  /** Lý do cần nhân viên (chỉ chat website; Zalo thì báo admin ngay). */
+  handoff: string | null;
   displayName: string | null;
   dryRun: boolean;
   zones: { id: string; name: string; code: string; defaultAddress: string | null }[];
   createdOrderId: string | null;
 };
+
+/** Link trang khách, đúng ngôn ngữ khách đang dùng. */
+const siteUrl = (ctx: Ctx, path = "") => `${appUrl()}${ctx.web?.lang === "en" ? "/en" : ""}${path}`;
+
+/** Nguồn đơn và cách liên hệ lại khách, tuỳ kênh. */
+const orderOrigin = (ctx: Ctx) =>
+  ctx.web
+    ? ({ source: "WEB", ipHash: ctx.web.ipHash, zaloUserId: null, locale: ctx.web.lang } as const)
+    : ({ source: "ZALO", ipHash: null, zaloUserId: ctx.zaloUserId } as const);
 
 /** Địa chỉ khách nói; không có thì dùng địa chỉ mặc định của vùng. */
 function addressOr(value: unknown, zone: { name: string; defaultAddress: string | null } | undefined) {
@@ -208,13 +216,11 @@ async function runTool(ctx: Ctx, name: string, args: Record<string, unknown>): P
         dropoffAddress: addressOr(args.dropoff_address, d),
         passengerCount: Math.max(1, Math.round(Number(args.passenger_count) || 1)),
         note: args.note ? String(args.note).slice(0, 500) : null,
-        source: "ZALO",
-        ipHash: null,
-        zaloUserId: ctx.zaloUserId,
+        ...orderOrigin(ctx),
       });
       if (!res.ok) return `Không tạo được đơn: ${res.error}`;
       ctx.createdOrderId = res.orderId;
-      return `Đã tạo đơn ${res.code}. Link theo dõi: ${appUrl()}/don/${res.code}?t=${res.token} . Đơn đang chờ tài xế nhận; có tài xế, khách sẽ được nhắn qua Zalo này để chọn cọc ${rules.feePercent}% hoặc thanh toán toàn bộ trong ${rules.paymentTimeoutMinutes} phút.`;
+      return `Đã tạo đơn ${res.code}. Link theo dõi: ${siteUrl(ctx, `/don/${res.code}?t=${res.token}`)} . Đơn đang chờ tài xế nhận; có tài xế, ${ctx.web ? "trang theo dõi tự cập nhật (dặn khách mở và lưu link, có thể bật báo qua Zalo ở đó)" : "khách sẽ được nhắn qua Zalo này"} để chọn cọc ${rules.feePercent}% hoặc thanh toán toàn bộ trong ${rules.paymentTimeoutMinutes} phút.`;
     }
     case "book_empty_trip": {
       const phone = normalizePhone(String(args.phone ?? ""));
@@ -235,31 +241,36 @@ async function runTool(ctx: Ctx, name: string, args: Record<string, unknown>): P
         dropoffAddress: addressOr(args.dropoff_address, ctx.zones.find((z) => z.id === trip.destinationZoneId)),
         passengerCount: Math.max(1, Math.round(Number(args.passenger_count) || 1)),
         note: args.note ? String(args.note).slice(0, 500) : null,
-        source: "ZALO",
-        ipHash: null,
-        zaloUserId: ctx.zaloUserId,
+        ...orderOrigin(ctx),
       });
       if (!res.ok) return `Không giữ chỗ được: ${res.error}`;
       ctx.createdOrderId = res.orderId;
-      return `Đã giữ chỗ, mã đơn ${res.code}. Khách cần chọn cọc hoặc thanh toán toàn bộ và chuyển khoản trong ${rules.paymentTimeoutMinutes} phút tại: ${appUrl()}/don/${res.code}?t=${res.token}`;
+      return `Đã giữ chỗ, mã đơn ${res.code}. Khách cần chọn cọc hoặc thanh toán toàn bộ và chuyển khoản trong ${rules.paymentTimeoutMinutes} phút tại: ${siteUrl(ctx, `/don/${res.code}?t=${res.token}`)}`;
     }
+    case "search_documents":
+      return searchDocuments(String(args.query ?? ""));
     case "my_orders": {
+      if (ctx.web && !ctx.web.orderIds.length) return `Chưa có đơn nào đặt trong cuộc chat này. Khách tra đơn khác bằng mã đơn và SĐT tại ${siteUrl(ctx, "/tra-cuu")}`;
       const orders = await db.query.orders.findMany({
-        where: eq(schema.orders.zaloUserId, ctx.zaloUserId),
+        where: ctx.web ? inArray(schema.orders.id, ctx.web.orderIds) : eq(schema.orders.zaloUserId, ctx.zaloUserId!),
         orderBy: [desc(schema.orders.createdAt)],
         limit: 5,
         with: { originZone: true, destinationZone: true },
       });
-      if (!orders.length) return "Khách chưa có đơn nào gắn với Zalo này.";
+      if (!orders.length) return "Khách chưa có đơn nào trong cuộc chat này.";
       return orders
         .map(
           (o) =>
-            `- ${o.code}: ${o.originZone.name} → ${o.destinationZone.name}, ${formatDateTime(o.pickupTime)}, ${ORDER_STATUS_LABELS[o.status]}, giá ${formatVnd(o.totalPrice)}, link ${appUrl()}/don/${o.code}?t=${o.trackingToken}`,
+            `- ${o.code}: ${o.originZone.name} → ${o.destinationZone.name}, ${formatDateTime(o.pickupTime)}, ${ORDER_STATUS_LABELS[o.status]}, giá ${formatVnd(o.totalPrice)}, link ${siteUrl(ctx, `/don/${o.code}?t=${o.trackingToken}`)}`,
         )
         .join("\n");
     }
     case "call_staff": {
       if (ctx.dryRun) return "(Chạy thử) Sẽ báo nhân viên.";
+      if (ctx.web) {
+        ctx.handoff = String(args.reason ?? "").slice(0, 300) || "Khách cần nhân viên hỗ trợ";
+        return "Đã báo nhân viên. Nói khách nhân viên HTX sẽ trả lời ngay trong khung chat này trong giờ làm việc.";
+      }
       const { deliver } = await import("@/lib/zalo/notify");
       const admins = await db.query.users.findMany({
         where: and(eq(schema.users.active, true), sql`${schema.users.zaloUserId} is not null`),
@@ -279,10 +290,10 @@ async function runTool(ctx: Ctx, name: string, args: Record<string, unknown>): P
   }
 }
 
-async function systemPrompt(ctx: Ctx) {
-  const [company, rules] = await Promise.all([getSetting("company"), getSetting("booking_rules")]);
+async function systemPrompt(ctx: Ctx, documents: string) {
+  const [company, rules, faq] = await Promise.all([getSetting("company"), getSetting("booking_rules"), faqPrompt()]);
   const now = new Date();
-  return `Bạn là trợ lý đặt xe qua Zalo của ${company.name} (${company.shortName}), dịch vụ thuê xe đường dài trọn chuyến (bao cả xe, một chiều) có hợp đồng vận chuyển.
+  return `Bạn là trợ lý đặt xe ${ctx.web ? "trên website" : "qua Zalo"} của ${company.name} (${company.shortName}), dịch vụ thuê xe đường dài trọn chuyến (bao cả xe, một chiều) có hợp đồng vận chuyển.
 Bây giờ là ${formatDateTime(now)} (giờ Việt Nam, ${toVnLocal(now).slice(0, 10)}).
 ${ctx.displayName ? `Khách trên Zalo tên: ${ctx.displayName}.` : ""}
 
@@ -292,11 +303,16 @@ Hạng xe: 4_SEAT (Xe 4 chỗ), 7_SEAT (Xe 7 chỗ). HTX không nhận xe lớn 
 Cách đặt xe:
 - Đặt xe thường: khách đề xuất giá (thấp hơn giá tham khảo tối đa ${formatVnd(rules.maxDiscount)}), tài xế HTX đồng ý thì nhận. Có tài xế nhận, khách cọc ${rules.feePercent}% hoặc trả toàn bộ qua VietQR trong ${rules.paymentTimeoutMinutes} phút; phần còn lại trả tài xế khi đi. Đặt trước giờ đón ít nhất ${rules.minLeadHours} giờ.
 - Chuyến có sẵn: tài xế HTX đã đăng tuyến, giờ chạy và giá đề xuất; khách đặt là giữ chỗ ngay, không phải chờ tài xế nhận. Nên tìm (find_empty_trips) khi khách hỏi tuyến và giờ gần với chuyến có sẵn. Không gọi là "xe rỗng".
-- Huỷ: còn từ ${rules.freeCancelHours} giờ trước giờ đón được hoàn toàn bộ; huỷ muộn hơn khi đã có tài xế thì HTX giữ tiền cọc. Chi tiết: ${appUrl()}/chinh-sach
-- Khách tự đặt trên web cũng được: ${appUrl()}
-
+- Huỷ: còn từ ${rules.freeCancelHours} giờ trước giờ đón được hoàn toàn bộ; huỷ muộn hơn khi đã có tài xế thì HTX giữ tiền cọc. Chi tiết: ${siteUrl(ctx, "/chinh-sach")}
+- Khách tự đặt ${ctx.web ? "bằng biểu mẫu trên trang chủ" : "trên web"} cũng được: ${siteUrl(ctx)}
+- Tài xế muốn xem đơn đang chờ và nhận chuyến: ${appUrl()}/tai-xe
+${faq}${documents}
 Quy tắc:
-- Trả lời tiếng Việt, ngắn gọn, thân thiện, văn bản thường (Zalo không hiển thị markdown, không dùng **, #, bảng).
+- ${
+    ctx.web
+      ? `Trả lời bằng ngôn ngữ khách đang viết (tiếng Việt hoặc tiếng Anh); chưa rõ thì dùng ${ctx.web.lang === "en" ? "tiếng Anh" : "tiếng Việt"}. Ngắn gọn, thân thiện, văn bản thường (không dùng markdown **, #, bảng).`
+      : "Trả lời tiếng Việt, ngắn gọn, thân thiện, văn bản thường (Zalo không hiển thị markdown, không dùng **, #, bảng)."
+  }
 - Không tự bịa giá hay chuyến: luôn dùng quote_price / find_empty_trips.
 - Cần đủ: tuyến (vùng đi, vùng đến), ngày giờ đón, hạng xe, số khách, địa chỉ đón, địa chỉ trả (khách không muốn nói thì để trống, app dùng địa chỉ mặc định của vùng và tài xế gọi hẹn), họ tên, số điện thoại, giá. Hỏi từng ít một, đừng hỏi dồn quá 2 thứ mỗi lần.
 - Trước khi gọi create_booking hoặc book_empty_trip: đọc lại toàn bộ thông tin và hỏi khách "Xác nhận đặt?". Chỉ gọi khi khách đồng ý rõ ràng.
@@ -311,6 +327,49 @@ function trimHistory(messages: AiMessage[]) {
   return out;
 }
 
+/** Gọi model và công cụ tới khi có câu trả lời. Thêm các lượt mới vào `convo`. */
+async function runLoop(ai: AiSettings, ctx: Ctx, convo: AiMessage[]) {
+  let tokensIn = 0;
+  let tokensOut = 0;
+  let cost = 0;
+  let reply = "";
+  const docs = await documentContext();
+  const system: AiMessage = { role: "system", content: await systemPrompt(ctx, docs.prompt) };
+  const tools = [...TOOLS, ...docs.tools];
+  for (let step = 0; step < MAX_STEPS; step++) {
+    const turn = await chatTurn(ai.apiKey, { model: ai.model, messages: [system, ...convo], tools });
+    tokensIn += turn.tokensIn;
+    tokensOut += turn.tokensOut;
+    cost += turn.costUsd;
+    convo.push({ role: "assistant", content: turn.message.content, ...(turn.message.tool_calls ? { tool_calls: turn.message.tool_calls } : {}) });
+    if (!turn.message.tool_calls) {
+      reply = (turn.message.content ?? "").trim();
+      break;
+    }
+    for (const call of turn.message.tool_calls) {
+      let args: Record<string, unknown> = {};
+      try {
+        args = JSON.parse(call.function.arguments || "{}");
+      } catch {
+        /* model gửi JSON hỏng: để công cụ báo lỗi thiếu dữ liệu */
+      }
+      let result: string;
+      try {
+        result = await runTool(ctx, call.function.name, args);
+      } catch (e) {
+        result = `Lỗi hệ thống: ${e instanceof Error ? e.message : "không rõ"}`;
+      }
+      convo.push({ role: "tool", tool_call_id: call.id, content: result });
+    }
+  }
+  if (!reply) reply = "Xin lỗi, mình chưa xử lý được yêu cầu này. Bạn nhắn lại giúp mình nhé, hoặc đặt xe tại " + siteUrl(ctx);
+  reply = reply.replace(/\*\*(.+?)\*\*/g, "$1").replace(/^#+\s*/gm, "").slice(0, MAX_REPLY);
+  return { reply, tokensIn, tokensOut, cost };
+}
+
+const loadZones = () =>
+  db.query.zones.findMany({ where: eq(schema.zones.active, true), columns: { id: true, name: true, code: true, defaultAddress: true } });
+
 export type AgentResult = { reply: string; orderId: string | null };
 
 /**
@@ -320,8 +379,8 @@ export type AgentResult = { reply: string; orderId: string | null };
 export async function runBookingAgent(zaloUserId: string, userText: string, opts: { displayName?: string | null; dryRun?: boolean } = {}): Promise<AgentResult> {
   const ai = await getSetting("ai");
   if (!ai.apiKey) throw new Error("Chưa nhập API key OpenRouter");
-  const zones = await db.query.zones.findMany({ where: eq(schema.zones.active, true), columns: { id: true, name: true, code: true, defaultAddress: true } });
-  const ctx: Ctx = { zaloUserId, displayName: opts.displayName ?? null, dryRun: Boolean(opts.dryRun), zones, createdOrderId: null };
+  const zones = await loadZones();
+  const ctx: Ctx = { zaloUserId, web: null, handoff: null, displayName: opts.displayName ?? null, dryRun: Boolean(opts.dryRun), zones, createdOrderId: null };
 
   return db.transaction(async (tx) => {
     // Khoá theo người dùng: khách gửi liên tiếp 2 tin thì tin sau chờ tin trước trả lời xong.
@@ -331,39 +390,7 @@ export async function runBookingAgent(zaloUserId: string, userText: string, opts
     const history = stale ? [] : trimHistory(session.messages as AiMessage[]);
     const convo: AiMessage[] = [...history, { role: "user", content: userText.slice(0, 2000) }];
 
-    let tokensIn = 0;
-    let tokensOut = 0;
-    let cost = 0;
-    let reply = "";
-    const system: AiMessage = { role: "system", content: await systemPrompt(ctx) };
-    for (let step = 0; step < MAX_STEPS; step++) {
-      const turn = await chatTurn(ai.apiKey, { model: ai.model, messages: [system, ...convo], tools: TOOLS });
-      tokensIn += turn.tokensIn;
-      tokensOut += turn.tokensOut;
-      cost += turn.costUsd;
-      convo.push({ role: "assistant", content: turn.message.content, ...(turn.message.tool_calls ? { tool_calls: turn.message.tool_calls } : {}) });
-      if (!turn.message.tool_calls) {
-        reply = (turn.message.content ?? "").trim();
-        break;
-      }
-      for (const call of turn.message.tool_calls) {
-        let args: Record<string, unknown> = {};
-        try {
-          args = JSON.parse(call.function.arguments || "{}");
-        } catch {
-          /* model gửi JSON hỏng: để công cụ báo lỗi thiếu dữ liệu */
-        }
-        let result: string;
-        try {
-          result = await runTool(ctx, call.function.name, args);
-        } catch (e) {
-          result = `Lỗi hệ thống: ${e instanceof Error ? e.message : "không rõ"}`;
-        }
-        convo.push({ role: "tool", tool_call_id: call.id, content: result });
-      }
-    }
-    if (!reply) reply = "Xin lỗi, mình chưa xử lý được yêu cầu này. Bạn nhắn lại giúp mình nhé, hoặc đặt xe tại " + appUrl();
-    reply = reply.replace(/\*\*(.+?)\*\*/g, "$1").replace(/^#+\s*/gm, "").slice(0, MAX_REPLY);
+    const { reply, tokensIn, tokensOut, cost } = await runLoop(ai, ctx, convo);
 
     // Hội thoại cũ bị bỏ khi quá lâu, nhưng token và chi phí cộng dồn mãi để admin theo dõi.
     const values = {
@@ -380,6 +407,63 @@ export async function runBookingAgent(zaloUserId: string, userText: string, opts
       .onConflictDoUpdate({ target: schema.aiSessions.zaloUserId, set: values });
     return { reply, orderId: ctx.createdOrderId };
   });
+}
+
+/**
+ * Trả lời khách ở khung chat website. Nơi gọi (lib/chat.ts) đảm bảo mỗi hội thoại chỉ chạy một lượt một lúc,
+ * nên không giữ kết nối CSDL trong lúc chờ model như bản Zalo (pool chỉ có vài kết nối).
+ * pending: các tin AI chưa thấy, gồm tin mới của khách và tin nhân viên đã nhắn lúc tiếp nhận.
+ */
+export async function runWebAgent(
+  conversationId: string,
+  pending: { role: "user" | "staff"; content: string }[],
+  web: { lang: "vi" | "en"; ipHash: string | null; orderIds: string[] },
+): Promise<AgentResult & { handoff: string | null }> {
+  const ai = await getSetting("ai");
+  if (!ai.apiKey) throw new Error("Chưa nhập API key OpenRouter");
+  const key = `WEB:${conversationId}`;
+  const [zones, session] = await Promise.all([
+    loadZones(),
+    db.query.aiSessions.findFirst({ where: eq(schema.aiSessions.zaloUserId, key) }),
+  ]);
+  const ctx: Ctx = { zaloUserId: null, web, handoff: null, displayName: null, dryRun: false, zones, createdOrderId: null };
+  const stale = !session || Date.now() - session.updatedAt.getTime() > ai.resetHours * 3600_000;
+  const convo: AiMessage[] = [
+    ...(stale ? [] : trimHistory(session.messages as AiMessage[])),
+    ...pending.map(
+      (m): AiMessage => (m.role === "user" ? { role: "user", content: m.content } : { role: "assistant", content: `(Nhân viên HTX trả lời) ${m.content}` }),
+    ),
+  ];
+  let res: Awaited<ReturnType<typeof runLoop>>;
+  try {
+    res = await runLoop(ai, ctx, convo);
+  } catch (e) {
+    // Model lỗi sau khi đã tạo đơn: vẫn phải đưa khách link đơn.
+    if (!ctx.createdOrderId) throw e;
+    await recordAiError(e);
+    const o = await db.query.orders.findFirst({ where: eq(schema.orders.id, ctx.createdOrderId), columns: { code: true, trackingToken: true } });
+    const link = siteUrl(ctx, `/don/${o?.code}?t=${o?.trackingToken}`);
+    res = {
+      reply: web.lang === "en" ? `Your booking ${o?.code} has been created. Follow it here: ${link}` : `Đã tạo đơn ${o?.code}. Bạn theo dõi đơn tại: ${link}`,
+      tokensIn: 0,
+      tokensOut: 0,
+      cost: 0,
+    };
+    convo.push({ role: "assistant", content: res.reply });
+  }
+  const values = {
+    messages: trimHistory(convo),
+    lastOrderId: ctx.createdOrderId ?? session?.lastOrderId ?? null,
+    inputTokens: (session?.inputTokens ?? 0) + res.tokensIn,
+    outputTokens: (session?.outputTokens ?? 0) + res.tokensOut,
+    costUsd: String(Number(session?.costUsd ?? 0) + res.cost),
+    updatedAt: new Date(),
+  };
+  await db
+    .insert(schema.aiSessions)
+    .values({ zaloUserId: key, ...values })
+    .onConflictDoUpdate({ target: schema.aiSessions.zaloUserId, set: values });
+  return { reply: res.reply, orderId: ctx.createdOrderId, handoff: ctx.handoff };
 }
 
 /** Ghi lỗi gần nhất để admin thấy ở trang AI đặt xe. */

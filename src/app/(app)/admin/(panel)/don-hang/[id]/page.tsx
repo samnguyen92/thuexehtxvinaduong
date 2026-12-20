@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { ArrowLeft, ArrowRight, ExternalLink, FileText } from "lucide-react";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { CopyButton } from "@/components/copy-button";
@@ -11,13 +11,14 @@ import { db, schema } from "@/db";
 import { ORDER_STATUS_LABELS, PAYMENT_MODE_LABELS, VEHICLE_LABELS, formatVnd } from "@/lib/labels";
 import { expireOverdueOrders, loadOrder } from "@/lib/orders";
 import { ZALO_KIND_LABELS } from "@/lib/zalo/notify";
+import { phoneInText } from "@/lib/zalo/driver-requests";
 import { formatPhone } from "@/lib/phone";
 import { getSetting } from "@/lib/settings";
 import { driverShareText } from "@/lib/share-text";
-import { formatDateTime, nowMs } from "@/lib/time";
+import { formatDateTime, nowMs, timeAgo } from "@/lib/time";
 import { cancelSettlement } from "@/lib/cancel-policy";
 import { transferContent, vietQrImageUrl } from "@/lib/vietqr";
-import { AdvanceButton, AssignDialog, CancelDialog, PaymentDialog, WithdrawDialog } from "./admin-controls";
+import { AdvanceButton, AssignDialog, CancelDialog, PaymentDialog, RejectRequestButton, WithdrawDialog } from "./admin-controls";
 
 export const metadata: Metadata = { title: "Chi tiết đơn" };
 
@@ -79,6 +80,21 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   );
 }
 
+/** Yêu cầu nhận đơn đang chờ duyệt, kèm tên hiển thị Zalo. */
+async function loadRequests(orderId: string) {
+  const rows = await db.query.driverRequests.findMany({
+    where: and(eq(schema.driverRequests.orderId, orderId), eq(schema.driverRequests.status, "PENDING")),
+    orderBy: [asc(schema.driverRequests.createdAt)],
+    with: { driver: { columns: { id: true, fullName: true, phone: true } } },
+  });
+  if (!rows.length) return [];
+  const contacts = await db.query.zaloContacts.findMany({
+    where: inArray(schema.zaloContacts.zaloUserId, rows.map((r) => r.zaloUserId)),
+    columns: { zaloUserId: true, displayName: true },
+  });
+  return rows.map((r) => ({ ...r, zaloName: contacts.find((c) => c.zaloUserId === r.zaloUserId)?.displayName ?? null }));
+}
+
 export default async function OrderDetailPage({ params }: PageProps<"/admin/don-hang/[id]">) {
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
@@ -86,7 +102,7 @@ export default async function OrderDetailPage({ params }: PageProps<"/admin/don-
   const order = await loadOrder({ id });
   if (!order) notFound();
 
-  const [zaloMessages, events, payments, drivers, vehicles, rules] = await Promise.all([
+  const [zaloMessages, events, payments, drivers, vehicles, rules, requests] = await Promise.all([
     db.query.zaloMessages.findMany({ where: eq(schema.zaloMessages.orderId, id), orderBy: [desc(schema.zaloMessages.createdAt)] }),
     db.query.orderEvents.findMany({ where: eq(schema.orderEvents.orderId, id), orderBy: [desc(schema.orderEvents.createdAt)] }),
     db.query.payments.findMany({ where: eq(schema.payments.orderId, id), orderBy: [asc(schema.payments.createdAt)] }),
@@ -101,6 +117,7 @@ export default async function OrderDetailPage({ params }: PageProps<"/admin/don-
       columns: { id: true, licensePlate: true, model: true },
     }),
     getSetting("booking_rules"),
+    order.status === "PENDING_DRIVER" ? loadRequests(id) : [],
   ]);
 
   const s = order.status;
@@ -209,6 +226,47 @@ export default async function OrderDetailPage({ params }: PageProps<"/admin/don-
         </div>
 
         <div className="grid content-start gap-6">
+          {requests.length > 0 && (
+            <section className="grid gap-3 rounded-xl border border-primary bg-background p-4">
+              <h2 className="font-medium">Tài xế đăng ký ({requests.length})</h2>
+              {requests.map((r) => {
+                const phone = r.driver?.phone ?? (r.info ? phoneInText(r.info) : null);
+                const known = r.driver ?? drivers.find((d) => d.phone === phone);
+                return (
+                  <div key={r.id} className="grid gap-1.5 border-t pt-3 text-sm">
+                    <p className="font-medium">
+                      {r.driver?.fullName ?? r.zaloName ?? "Người dùng Zalo"}
+                      <span className="font-normal text-muted-foreground"> · {timeAgo(r.createdAt, now)}</span>
+                    </p>
+                    <p className="break-words text-muted-foreground">
+                      {r.driver ? "Tài xế HTX" : (r.info ?? "Chưa gửi họ tên, SĐT, biển số")}
+                    </p>
+                    {phone && (
+                      <a className="tabular-nums underline" href={`tel:${phone}`}>
+                        {formatPhone(phone)}
+                      </a>
+                    )}
+                    {!known && (
+                      <p className="text-xs text-amber-800">
+                        Chưa có hồ sơ. Thêm ở <Link href="/admin/tai-xe" className="underline">Tài xế</Link> và{" "}
+                        <Link href="/admin/xe" className="underline">Xe</Link> trước khi duyệt.
+                      </p>
+                    )}
+                    <div className="flex gap-2">
+                      <AssignDialog
+                        orderId={order.id}
+                        drivers={drivers}
+                        vehicles={vehicles}
+                        request={{ id: r.id, driverId: known?.id ?? null, fromMember: Boolean(r.driver) }}
+                      />
+                      <RejectRequestButton orderId={order.id} requestId={r.id} />
+                    </div>
+                  </div>
+                );
+              })}
+            </section>
+          )}
+
           <section className="grid gap-2 rounded-xl border bg-background p-4">
             <h2 className="font-medium">Thao tác</h2>
             {s === "PENDING_DRIVER" && (
