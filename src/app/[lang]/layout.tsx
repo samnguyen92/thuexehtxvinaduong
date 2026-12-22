@@ -1,13 +1,16 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Be_Vietnam_Pro } from "next/font/google";
+import { ChatWidget } from "@/components/site/chat-widget";
 import { SiteFooter } from "@/components/site/site-footer";
 import { SiteHeader } from "@/components/site/site-header";
+import { MessageCircle } from "lucide-react";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { LOCALES, dict, isLocale } from "@/i18n";
 import { LangProvider } from "@/i18n/client";
 import { getSetting } from "@/lib/settings";
+import { getZalo, oaChatUrl } from "@/lib/zalo/client";
 import "../globals.css";
 
 const sans = Be_Vietnam_Pro({
@@ -40,7 +43,10 @@ export async function generateMetadata({ params }: LayoutProps<"/[lang]">): Prom
 export default async function SiteLayout({ children, params }: LayoutProps<"/[lang]">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
-  const company = await getSetting("company");
+  const [company, zalo, ai] = await Promise.all([getSetting("company"), getZalo(), getSetting("ai")]);
+  const webChat = ai.webEnabled && Boolean(ai.apiKey);
+  const oaUrl = oaChatUrl(zalo, company.zaloOaUrl);
+  const zaloChat = dict(lang).header.zaloChat;
   return (
     <html lang={lang} className={`${sans.variable} h-full antialiased`}>
       <body className="min-h-full">
@@ -50,6 +56,24 @@ export default async function SiteLayout({ children, params }: LayoutProps<"/[la
               <SiteHeader hotline={company.hotline} lang={lang} />
               <div className="flex-1">{children}</div>
               <SiteFooter company={company} lang={lang} />
+              {webChat && (
+                <ChatWidget
+                  welcome={(lang === "en" ? ai.welcomeEn : ai.welcomeVi) || dict(lang).chat.welcome}
+                  hotline={company.hotline}
+                  oaUrl={oaUrl}
+                />
+              )}
+              {!webChat && oaUrl && (
+                <a
+                  href={oaUrl}
+                  target="_blank"
+                  rel="noopener"
+                  aria-label={zaloChat}
+                  className="fixed right-4 bottom-4 z-30 flex h-12 items-center gap-2 rounded-full bg-sky-600 px-4 text-sm font-medium text-white shadow-lg hover:bg-sky-700"
+                >
+                  <MessageCircle className="size-5" /> Zalo
+                </a>
+              )}
             </div>
           </TooltipProvider>
         </LangProvider>

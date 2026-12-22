@@ -21,6 +21,8 @@ import { cn } from "@/lib/utils";
 import { NAV_ITEMS } from "./nav-items";
 
 type ShellUser = { name: string; email: string };
+/** Số việc chờ hiện cạnh mục menu, theo href. */
+type Badges = Record<string, number>;
 
 function Brand() {
   return (
@@ -38,7 +40,7 @@ function Brand() {
   );
 }
 
-function Nav({ onNavigate }: { onNavigate?: () => void }) {
+function Nav({ badges, onNavigate }: { badges: Badges; onNavigate?: () => void }) {
   const pathname = usePathname();
   return (
     <nav className="flex flex-col gap-0.5 px-3">
@@ -59,6 +61,9 @@ function Nav({ onNavigate }: { onNavigate?: () => void }) {
             {active && <span className="absolute inset-y-1.5 left-0 w-[3px] rounded-r bg-sidebar-primary" />}
             <Icon className={cn("size-4 shrink-0", active ? "text-sidebar-primary" : "text-sidebar-foreground/50")} />
             {item.label}
+            {badges[item.href] > 0 && (
+              <span className="ml-auto rounded-full bg-primary px-1.5 text-xs font-medium text-white">{badges[item.href]}</span>
+            )}
           </Link>
         );
       })}
@@ -103,12 +108,12 @@ function UserMenu({ name, email }: ShellUser) {
   );
 }
 
-function SidebarBody({ user, onNavigate }: { user: ShellUser; onNavigate?: () => void }) {
+function SidebarBody({ user, badges, onNavigate }: { user: ShellUser; badges: Badges; onNavigate?: () => void }) {
   return (
     <div className="flex h-full flex-col bg-sidebar py-5">
       <Brand />
       <div className="mt-7 flex-1 overflow-y-auto">
-        <Nav onNavigate={onNavigate} />
+        <Nav badges={badges} onNavigate={onNavigate} />
       </div>
       <div className="border-t border-sidebar-border px-3 pt-3">
         <UserMenu {...user} />
@@ -117,12 +122,12 @@ function SidebarBody({ user, onNavigate }: { user: ShellUser; onNavigate?: () =>
   );
 }
 
-export function AdminShell({ user, children }: { user: ShellUser; children: ReactNode }) {
+export function AdminShell({ user, badges, children }: { user: ShellUser; badges: Badges; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="min-h-svh bg-muted/40">
       <aside className="fixed inset-y-0 left-0 hidden w-64 lg:block">
-        <SidebarBody user={user} />
+        <SidebarBody user={user} badges={badges} />
       </aside>
       <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b bg-sidebar px-4 lg:hidden">
         <Button
@@ -139,7 +144,7 @@ export function AdminShell({ user, children }: { user: ShellUser; children: Reac
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent side="left" className="w-72 border-none p-0" showCloseButton={false}>
           <SheetTitle className="sr-only">Menu điều hướng</SheetTitle>
-          <SidebarBody user={user} onNavigate={() => setOpen(false)} />
+          <SidebarBody user={user} badges={badges} onNavigate={() => setOpen(false)} />
         </SheetContent>
       </Sheet>
       <main className="lg:pl-64">

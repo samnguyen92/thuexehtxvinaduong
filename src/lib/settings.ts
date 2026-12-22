@@ -47,10 +47,18 @@ export const SepaySchema = z.object({
   lastWebhookAt: z.number().default(0),
 });
 
-/** AI đặt xe qua Zalo OA (OpenRouter). Có khoá bí mật: KHÔNG truyền nguyên object ra client. */
+/** AI đặt xe qua Zalo OA và khung chat website (OpenRouter). Có khoá bí mật: KHÔNG truyền nguyên object ra client. */
 export const AiSchema = z.object({
+  /** AI trả lời trên Zalo OA. */
   enabled: z.boolean().default(false),
+  /** Khung chat AI trên website. */
+  webEnabled: z.boolean().default(false),
+  /** Tổng số tin khách web AI trả lời trong 24 giờ; quá thì chuyển nhân viên (chặn tốn tiền khi bị spam). */
+  webDailyLimit: z.number().int().min(10).default(500),
   apiKey: z.string().default(""),
+  /** Câu chào ở khung chat website. Để trống thì dùng câu mặc định. */
+  welcomeVi: z.string().trim().default(""),
+  welcomeEn: z.string().trim().default(""),
   model: z.string().trim().default("anthropic/claude-haiku-5.5"),
   /** Hội thoại im lặng quá bao nhiêu giờ thì bắt đầu lại từ đầu. */
   resetHours: z.number().int().min(1).default(12),

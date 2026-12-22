@@ -20,7 +20,7 @@ import { Textarea } from "@/components/ui/textarea";
 import type { ActionResult } from "@/lib/action-result";
 import { useFormSubmit } from "@/lib/use-form-submit";
 import { formatVnd } from "@/lib/labels";
-import { adminAdvance, adminAssign, adminCancel, adminRecordPayment, adminRecordRefund, adminWithdraw } from "./actions";
+import { adminAdvance, adminApproveRequest, adminAssign, adminCancel, adminRecordPayment, adminRecordRefund, adminRejectRequest, adminWithdraw } from "./actions";
 
 function useRun() {
   const [pending, start] = useTransition();
@@ -39,24 +39,32 @@ export function AssignDialog({
   orderId,
   drivers,
   vehicles,
+  request,
 }: {
   orderId: string;
   drivers: { id: string; fullName: string; phone: string }[];
   vehicles: { id: string; licensePlate: string; model: string | null }[];
+  /** Duyệt yêu cầu nhận đơn gửi qua Zalo (điền sẵn tài xế nếu nhận ra). */
+  request?: { id: string; driverId: string | null; fromMember: boolean };
 }) {
   const [open, setOpen] = useState(false);
-  const [driverId, setDriverId] = useState("");
+  const [driverId, setDriverId] = useState(request?.driverId ?? "");
+  const [linkZalo, setLinkZalo] = useState(false);
   const [vehicleId, setVehicleId] = useState("");
   const [pending, run] = useRun();
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={<Button />}>
-        <UserCheck /> Gán tài xế
+      <DialogTrigger render={<Button size={request ? "sm" : "default"} />}>
+        <UserCheck /> {request ? "Duyệt" : "Gán tài xế"}
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Gán tài xế</DialogTitle>
-          <DialogDescription>Dùng khi tài xế nhận qua điện thoại / nhóm Zalo. Khách sẽ thấy xe và mã thanh toán.</DialogDescription>
+          <DialogTitle>{request ? "Duyệt tài xế nhận đơn" : "Gán tài xế"}</DialogTitle>
+          <DialogDescription>
+            {request
+              ? "Khách sẽ thấy xe và mã thanh toán. Tài xế mới cần được thêm ở mục Tài xế và Xe trước khi duyệt."
+              : "Dùng khi tài xế nhận qua điện thoại / nhóm Zalo. Khách sẽ thấy xe và mã thanh toán."}
+          </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3">
           <div className="grid gap-1.5">
@@ -81,18 +89,48 @@ export function AssignDialog({
               ))}
             </NativeSelect>
           </div>
+          {request && !request.fromMember && (
+            <label className="flex items-start gap-2 text-sm">
+              <input type="checkbox" className="mt-0.5 size-4" checked={linkZalo} onChange={(e) => setLinkZalo(e.target.checked)} />
+              <span>
+                Gắn Zalo này với tài xế đã chọn. Zalo này sẽ nhận SĐT khách khi chuyến chốt, nên hãy gọi SĐT tài xế để kiểm tra đúng người trước.
+              </span>
+            </label>
+          )}
         </div>
         <DialogFooter>
           <Button
             disabled={!driverId || !vehicleId || pending}
-            onClick={() => run(() => adminAssign(orderId, driverId, vehicleId), () => setOpen(false))}
+            onClick={() =>
+              run(
+                () =>
+                  request
+                    ? adminApproveRequest(orderId, request.id, driverId, vehicleId, linkZalo)
+                    : adminAssign(orderId, driverId, vehicleId),
+                () => setOpen(false),
+              )
+            }
           >
             {pending && <Loader2 className="animate-spin" />}
-            Gán tài xế
+            {request ? "Duyệt và gán" : "Gán tài xế"}
           </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+export function RejectRequestButton({ orderId, requestId }: { orderId: string; requestId: string }) {
+  const [pending, run] = useRun();
+  return (
+    <Button
+      size="sm"
+      variant="outline"
+      disabled={pending}
+      onClick={() => confirm("Từ chối tài xế này?") && run(() => adminRejectRequest(orderId, requestId))}
+    >
+      Từ chối
+    </Button>
   );
 }
 

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { and, asc, desc, eq, gt, gte, inArray, or } from "drizzle-orm";
 import { ArrowRight, CalendarClock, FileText, LogOut, MapPin, Phone, StickyNote, Users } from "lucide-react";
 import { AutoRefresh } from "@/components/auto-refresh";
@@ -8,7 +9,7 @@ import { Countdown } from "@/components/countdown";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { db, schema } from "@/db";
-import { requireDriver } from "@/lib/driver-auth";
+import { getCurrentDriver } from "@/lib/driver-auth";
 import { ORDER_STATUS_LABELS, VEHICLE_LABELS, formatVnd, isBookableVehicle } from "@/lib/labels";
 import { expireOverdueOrders } from "@/lib/orders";
 import { formatPhone } from "@/lib/phone";
@@ -19,6 +20,9 @@ import { tripTimeText } from "@/components/site/trip-card";
 import { CancelEmptyTripButton, EmptyTripForm } from "./empty-trip-form";
 import { cn } from "@/lib/utils";
 import { driverLogout } from "./dang-nhap/actions";
+import { claimContact, listPublicOrders } from "@/lib/open-orders";
+import { PublicOrderList } from "./public-orders";
+import { PublicDriverShell } from "./public-shell";
 import { AdvanceButton, ClaimButton, WithdrawButton } from "./driver-controls";
 import { LEDGER_KIND_LABELS } from "@/lib/labels";
 import { driverLedger } from "@/lib/ledger";
@@ -28,13 +32,22 @@ import { getZalo, oaChatUrl, zaloReady } from "@/lib/zalo/client";
 import { ensureLinkCode } from "@/lib/zalo/link";
 import { ZALO_WINDOW_MS } from "@/lib/zalo/notify";
 
-export const metadata: Metadata = { title: "Nhận đơn", robots: { index: false, follow: false } };
+export const metadata: Metadata = {
+  title: "Đơn chờ tài xế",
+  description: "Xem các đơn đang chờ tài xế của HTX Vinaduong.",
+  robots: { index: false, follow: false },
+};
 
 const WITH = { originZone: true, destinationZone: true, customer: true, vehicle: true } as const;
 
 export default async function DriverHome({ searchParams }: PageProps<"/tai-xe">) {
-  const driver = await requireDriver();
+  const driver = await getCurrentDriver();
   const tabParam = (await searchParams).tab;
+  if (!driver) {
+    // Các mục riêng của tài xế (link trong tin Zalo) vẫn cần đăng nhập.
+    if (tabParam) redirect("/tai-xe/dang-nhap");
+    return <PublicDriverHome />;
+  }
   const tab = tabParam === "cua-toi" ? "mine" : tabParam === "cong-no" ? "ledger" : tabParam === "xe-rong" ? "empty" : "open";
   await expireOverdueOrders();
 
@@ -224,7 +237,7 @@ export default async function DriverHome({ searchParams }: PageProps<"/tai-xe">)
           const collect = o.totalPrice - o.amountPaid;
           const showCustomer = o.status === "CONFIRMED" || o.status === "IN_PROGRESS";
           return (
-            <article key={o.id} className="grid gap-3 rounded-xl border bg-background p-4">
+            <article key={o.id} id={o.code} className="grid scroll-mt-28 gap-3 rounded-xl border bg-background p-4">
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <p className="flex flex-wrap items-center gap-x-1.5 font-heading text-lg font-semibold">
@@ -324,6 +337,19 @@ export default async function DriverHome({ searchParams }: PageProps<"/tai-xe">)
         })}
       </main>
     </div>
+  );
+}
+
+/** Chưa đăng nhập: xem đơn đang chờ, nhận đơn qua Zalo HTX. */
+async function PublicDriverHome() {
+  const [orders, contact] = await Promise.all([listPublicOrders(), claimContact()]);
+  return (
+    <PublicDriverShell>
+      <p className="px-1 text-sm text-muted-foreground">
+        {orders.length} đơn đang chờ. Chọn đơn rồi nhắn Zalo HTX để xác nhận; tài xế có tài khoản đăng nhập để nhận ngay.
+      </p>
+      <PublicOrderList orders={orders} contact={contact} />
+    </PublicDriverShell>
   );
 }
 

@@ -61,6 +61,10 @@ export type OrderStatus = (typeof orderStatus.enumValues)[number];
 export type PaymentMode = (typeof paymentMode.enumValues)[number];
 export type LedgerKind = (typeof ledgerKind.enumValues)[number];
 export type EmptyTripStatus = (typeof emptyTripStatus.enumValues)[number];
+export type DriverRequestStatus = "PENDING" | "APPROVED" | "REJECTED" | "CLOSED";
+export type ChatStatus = "bot" | "waiting" | "human" | "closed";
+export type ChatRole = "user" | "bot" | "staff" | "system";
+export type DocumentSource = "file" | "url" | "text";
 export type ZaloTarget = "ORDER" | "DRIVER" | "ADMIN";
 export type RefundAccount = { bankBin: string; bankName: string; accountNumber: string; accountName: string };
 
@@ -432,6 +436,109 @@ export const zaloMessages = pgTable(
   (t) => [index("zalo_messages_order").on(t.orderId, t.createdAt), index("zalo_messages_created").on(t.createdAt)],
 );
 
+// ---------- Chatbot trên website ----------
+
+/** Hội thoại ở khung chat website. Mỗi trình duyệt của khách một hội thoại. */
+export const chatConversations = pgTable(
+  "chat_conversations",
+  {
+    id: id(),
+    /** Băm mã bí mật lưu trong trình duyệt khách (không lưu mã gốc). */
+    visitorHash: text().notNull().unique(),
+    locale: text().$type<"vi" | "en">().notNull().default("vi"),
+    /** bot: AI trả lời · waiting: đã báo nhân viên, AI vẫn trả lời · human: nhân viên tiếp nhận, AI im lặng · closed: đã xong. */
+    status: text().$type<ChatStatus>().notNull().default("bot"),
+    handoffReason: text(),
+    assignedTo: uuid().references(() => users.id),
+    unreadCount: integer().notNull().default(0),
+    /** Đơn AI đã tạo cho khách trong hội thoại này. */
+    orderIds: jsonb().$type<string[]>().notNull().default([]),
+    ipHash: text(),
+    /** AI đang soạn câu trả lời đến lúc này: chặn hai tin cùng hội thoại chạy song song. */
+    busyUntil: timestamp({ withTimezone: true }),
+    lastMessageAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("chat_conversations_status").on(t.status, t.lastMessageAt), index("chat_conversations_ip").on(t.ipHash)],
+);
+
+export const chatMessages = pgTable(
+  "chat_messages",
+  {
+    id: id(),
+    conversationId: uuid()
+      .notNull()
+      .references(() => chatConversations.id, { onDelete: "cascade" }),
+    role: text().$type<ChatRole>().notNull(),
+    content: text().notNull(),
+    /** Đã nằm trong ngữ cảnh của AI (ai_sessions). Tin lúc nhân viên tiếp nhận thì chưa. */
+    inAi: boolean().notNull().default(false),
+    userId: uuid().references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index("chat_messages_conversation").on(t.conversationId, t.createdAt), index("chat_messages_created").on(t.createdAt)],
+);
+
+/** Câu trả lời mẫu nhân viên dạy AI (dùng cho cả chat website và Zalo). */
+export const faqs = pgTable("faqs", {
+  id: id(),
+  question: text().notNull(),
+  answer: text().notNull(),
+  active: boolean().notNull().default(true),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+/** Tài liệu nạp cho AI tra cứu. Chỉ lưu phần chữ, không lưu file gốc. */
+export const documents = pgTable("documents", {
+  id: id(),
+  title: text().notNull(),
+  source: text().$type<DocumentSource>().notNull(),
+  sourceUrl: text(),
+  content: text().notNull(),
+  charCount: integer().notNull(),
+  active: boolean().notNull().default(true),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const documentChunks = pgTable(
+  "document_chunks",
+  {
+    id: id(),
+    documentId: uuid()
+      .notNull()
+      .references(() => documents.id, { onDelete: "cascade" }),
+    position: integer().notNull(),
+    content: text().notNull(),
+    /** Tiêu đề + nội dung đã bỏ dấu, để tìm kiếm. */
+    searchText: text().notNull(),
+  },
+  (t) => [index("document_chunks_document").on(t.documentId)],
+);
+
+/** Tài xế nhắn "NHAN <mã đơn>" vào OA xin nhận đơn; admin duyệt rồi đơn mới được gán. */
+export const driverRequests = pgTable(
+  "driver_requests",
+  {
+    id: id(),
+    orderId: uuid()
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    zaloUserId: text().notNull(),
+    /** Tài xế HTX đã liên kết Zalo; trống nếu là người chưa có tài khoản. */
+    driverId: uuid().references(() => drivers.id),
+    /** Họ tên, SĐT, biển số, loại xe do người chưa có tài khoản nhắn. Chưa được HTX kiểm tra. */
+    info: text(),
+    /** CLOSED: đơn đã giao tài xế khác hoặc đã huỷ. */
+    status: text().$type<DriverRequestStatus>().notNull().default("PENDING"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("driver_requests_order_zalo").on(t.orderId, t.zaloUserId), index("driver_requests_zalo").on(t.zaloUserId, t.status)],
+);
+
 // ---------- Quan hệ (cho db.query ... with) ----------
 
 export const ordersRelations = relations(orders, ({ one, many }) => ({
@@ -446,7 +553,23 @@ export const ordersRelations = relations(orders, ({ one, many }) => ({
   }),
   events: many(orderEvents),
   payments: many(payments),
+  driverRequests: many(driverRequests),
   emptyTrip: one(emptyTrips, { fields: [orders.emptyTripId], references: [emptyTrips.id] }),
+}));
+
+export const chatConversationsRelations = relations(chatConversations, ({ one, many }) => ({
+  messages: many(chatMessages),
+  assignee: one(users, { fields: [chatConversations.assignedTo], references: [users.id] }),
+}));
+
+export const chatMessagesRelations = relations(chatMessages, ({ one }) => ({
+  conversation: one(chatConversations, { fields: [chatMessages.conversationId], references: [chatConversations.id] }),
+  user: one(users, { fields: [chatMessages.userId], references: [users.id] }),
+}));
+
+export const driverRequestsRelations = relations(driverRequests, ({ one }) => ({
+  order: one(orders, { fields: [driverRequests.orderId], references: [orders.id] }),
+  driver: one(drivers, { fields: [driverRequests.driverId], references: [drivers.id] }),
 }));
 
 export const emptyTripsRelations = relations(emptyTrips, ({ one }) => ({

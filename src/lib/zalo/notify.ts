@@ -1,6 +1,6 @@
 import "server-only";
 import { after } from "next/server";
-import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, lte } from "drizzle-orm";
+import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { ZaloTarget } from "@/db/schema";
 import { VEHICLE_LABELS, formatVnd } from "@/lib/labels";
@@ -34,6 +34,9 @@ export const ZALO_KIND_LABELS: Record<string, string> = {
   no_driver: "Chờ lâu chưa có tài xế",
   trip_reminder: "Nhắc chuyến",
   keepalive: "Nhắc giữ kết nối",
+  driver_request: "Tài xế xin nhận đơn",
+  request_decided: "Trả lời tài xế xin nhận đơn",
+  chat_handoff: "Khách chat web cần hỗ trợ",
   linked: "Liên kết",
   reply: "Trả lời",
 };
@@ -196,6 +199,61 @@ export function notifyAssigned(orderId: string) {
   });
 }
 
+/** Có người nhắn NHAN vào OA: báo admin vào duyệt. */
+export function notifyDriverRequest(requestId: string) {
+  queueZalo(async () => {
+    const r = await db.query.driverRequests.findFirst({ where: eq(schema.driverRequests.id, requestId), with: { driver: true } });
+    const o = r && (await loadOrder({ id: r.orderId }));
+    if (!r || !o || r.status !== "PENDING" || o.status !== "PENDING_DRIVER") return;
+    const who = r.driver ? `${r.driver.fullName} · ${formatPhone(r.driver.phone)} (tài xế HTX)` : `Tài xế chưa có tài khoản: ${r.info ?? "chưa gửi thông tin"}`;
+    await sendAll(
+      await admins(),
+      "driver_request",
+      `Xin nhận đơn ${o.code} (${route(o)}, ${formatDateTime(o.pickupTime)}).\n${who}\nDuyệt tại: ${appUrl()}/admin/don-hang/${o.id}`,
+      o.id,
+    );
+  });
+}
+
+/** Đơn vừa có tài xế: báo kết quả cho những người đã xin nhận đơn (cập nhật từ thời điểm `since`). */
+export function notifyRequestsDecided(orderId: string, since: Date) {
+  queueZalo(async () => {
+    const o = await loadOrder({ id: orderId });
+    if (!o) return;
+    const rows = await db.query.driverRequests.findMany({
+      where: and(
+        eq(schema.driverRequests.orderId, orderId),
+        inArray(schema.driverRequests.status, ["APPROVED", "CLOSED"]),
+        gte(schema.driverRequests.updatedAt, since),
+      ),
+    });
+    for (const r of rows) {
+      await deliver(
+        { type: "DRIVER", id: r.driverId, zaloUserId: r.zaloUserId },
+        "request_decided",
+        r.status === "APPROVED"
+          ? `HTX đã xác nhận bạn chạy chuyến ${o.code} (${route(o)}, ${formatDateTime(o.pickupTime)}).${o.status === "DRIVER_ASSIGNED" ? " Đang chờ khách thanh toán, HTX sẽ báo khi chuyến chốt." : ""}\nXem chuyến: ${appUrl()}/tai-xe?tab=cua-toi`
+          : `Đơn ${o.code} đã giao cho tài xế khác. Cảm ơn bạn đã đăng ký. Xem đơn khác: ${appUrl()}/tai-xe`,
+        o.id,
+      );
+    }
+  });
+}
+
+/** Admin từ chối một yêu cầu nhận đơn. */
+export function notifyRequestRejected(requestId: string) {
+  queueZalo(async () => {
+    const r = await db.query.driverRequests.findFirst({ where: eq(schema.driverRequests.id, requestId), with: { order: { columns: { code: true } } } });
+    if (!r) return;
+    await deliver(
+      { type: "DRIVER", id: r.driverId, zaloUserId: r.zaloUserId },
+      "request_decided",
+      `HTX chưa xác nhận bạn cho đơn ${r.order.code}. Cần trao đổi thêm, bạn nhắn tại đây. Xem đơn khác: ${appUrl()}/tai-xe`,
+      r.orderId,
+    );
+  });
+}
+
 /** Khách đặt chuyến xe rỗng: báo tài xế đã đăng chuyến và admin; khách (nếu đặt qua Zalo) nhận link thanh toán. */
 export function notifyEmptyTripBooked(orderId: string) {
   queueZalo(async () => {
@@ -305,6 +363,14 @@ export function notifyCancelled(orderId: string, driverId: string | null) {
   queueZalo(async () => {
     const o = await loadOrder({ id: orderId });
     if (!o || o.status !== "CANCELLED") return;
+    const waiting = await db
+      .update(schema.driverRequests)
+      .set({ status: "CLOSED" })
+      .where(and(eq(schema.driverRequests.orderId, o.id), eq(schema.driverRequests.status, "PENDING")))
+      .returning();
+    for (const r of waiting) {
+      await deliver({ type: "DRIVER", id: r.driverId, zaloUserId: r.zaloUserId }, "request_decided", `Đơn ${o.code} đã huỷ nên không cần tài xế nữa. Xem đơn khác: ${appUrl()}/tai-xe`, o.id);
+    }
     const reason = o.cancelReason ? `Lý do: ${o.cancelReason}` : "";
     await sendAll(
       [customerOf(o)],
@@ -399,6 +465,15 @@ export function notifyPaymentToRefund(orderId: string, received: number) {
       `Đơn ${o.code}: khách chuyển ${formatVnd(received)} (${why}). Cần hoàn ${formatVnd(left)}.\n${appUrl()}/admin/don-hang/${o.id}`,
       o.id,
     );
+  });
+}
+
+/** Khách ở khung chat website cần nhân viên, hoặc nhắn tiếp khi nhân viên đã tiếp nhận. */
+export function notifyChat(conversationId: string, text: string) {
+  queueZalo(async () => {
+    for (const r of await admins()) {
+      await deliver(r, "chat_handoff", `${text.slice(0, 500)}\nTrả lời tại: ${appUrl()}/admin/chat/${conversationId}`);
+    }
   });
 }
 

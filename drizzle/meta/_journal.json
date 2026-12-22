@@ -57,6 +57,27 @@
       "when": 1796970460566,
       "tag": "0007_i18n",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797723414027,
+      "tag": "0008_driver_requests",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797724346124,
+      "tag": "0009_web_chat",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797725189929,
+      "tag": "0010_documents",
+      "breakpoints": true
     }
   ]
 }

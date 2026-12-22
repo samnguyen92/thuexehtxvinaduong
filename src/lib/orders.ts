@@ -19,6 +19,7 @@ import {
   notifyRefundAccount,
   notifyRefunded,
   notifyReleased,
+  notifyRequestsDecided,
 } from "./zalo/notify";
 
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -203,6 +204,8 @@ export async function claimOrder(
   driverId: string,
   vehicleId: string,
   actor: { type: "DRIVER" | "ADMIN"; id: string },
+  /** Admin duyệt một yêu cầu nhận đơn gửi qua Zalo; linkZalo: gắn Zalo đó với tài xế. */
+  request?: { id: string; linkZalo: boolean },
 ): Promise<Result> {
   const [order, driver, vehicle, rules] = await Promise.all([
     db.query.orders.findFirst({ where: eq(schema.orders.id, orderId) }),
@@ -236,6 +239,7 @@ export async function claimOrder(
       .where(and(eq(schema.orders.id, orderId), eq(schema.orders.status, "PENDING_DRIVER")))
       .returning({ id: schema.orders.id });
     if (!row) return false;
+    await decideRequests(tx, orderId, driver, request);
     if (alreadyPaid && order.paymentMode === "FULL") await addPayout(tx, { ...order, driverId });
     await logEvent(tx, {
       orderId,
@@ -252,7 +256,30 @@ export async function claimOrder(
 
   if (alreadyPaid) notifyConfirmed(orderId, true);
   else notifyAssigned(orderId);
+  notifyRequestsDecided(orderId, now);
   return { ok: true };
+}
+
+/** Đơn đã có tài xế: yêu cầu của tài xế đó thành APPROVED, những người còn lại CLOSED. */
+async function decideRequests(
+  tx: Tx,
+  orderId: string,
+  driver: { id: string; zaloUserId: string | null },
+  request?: { id: string; linkZalo: boolean },
+) {
+  const r = schema.driverRequests;
+  const pending = await tx.select().from(r).where(and(eq(r.orderId, orderId), eq(r.status, "PENDING")));
+  for (const q of pending) {
+    const approved = request ? q.id === request.id : q.driverId === driver.id;
+    await tx
+      .update(r)
+      .set(approved ? { status: "APPROVED", driverId: driver.id } : { status: "CLOSED" })
+      .where(eq(r.id, q.id));
+    if (approved && request?.linkZalo && !driver.zaloUserId) {
+      const taken = await tx.query.drivers.findFirst({ where: eq(schema.drivers.zaloUserId, q.zaloUserId), columns: { id: true } });
+      if (!taken) await tx.update(schema.drivers).set({ zaloUserId: q.zaloUserId }).where(eq(schema.drivers.id, driver.id));
+    }
+  }
 }
 
 /** Xe/tài xế không được kẹt hai chuyến sát giờ nhau (±6 giờ). Trả chuyến bị trùng nếu có. */

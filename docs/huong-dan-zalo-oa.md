@@ -11,6 +11,15 @@ App tự nhắn qua Zalo OA riêng của app đặt xe (không dùng chung OA ch
 
 Tài xế nhắn **DON** vào OA để xem các đơn đang chờ.
 
+## Tài xế xin nhận đơn qua Zalo
+
+1. Tài xế (không cần tài khoản) xem đơn ở `/tai-xe`, bấm **Nhận qua Zalo** và gửi `NHAN TX...` vào OA.
+2. Người chưa có tài khoản được hỏi họ tên, SĐT, biển số, loại xe. Đủ SĐT thì admin nhận tin Zalo kèm link đơn.
+3. Admin mở chi tiết đơn → **Tài xế đăng ký** → **Duyệt** (chọn tài xế, xe) hoặc **Từ chối**. Tài xế mới phải được thêm ở mục Tài xế và Xe trước. Chỉ chọn **Gắn Zalo này với tài xế** sau khi đã gọi kiểm tra đúng người.
+4. Khách nhận link thanh toán, tài xế được duyệt và những người không được chọn đều nhận tin.
+
+Đơn vẫn mở cho tài xế khác đến khi admin duyệt. Trong lúc chờ duyệt, tin nhắn của người đăng ký không đi qua AI để nhân viên trả lời trên OA.
+
 ## Giới hạn của Zalo cần biết
 
 - OA chỉ nhắn được cho người **đã nhắn OA trong 7 ngày gần nhất** (tin tư vấn). Quá 7 ngày Zalo từ chối; app ghi "Bỏ qua" trong nhật ký.

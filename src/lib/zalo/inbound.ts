@@ -7,6 +7,7 @@ import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
 import { recordAiError, runBookingAgent } from "@/lib/ai/booking-agent";
 import { getDisplayName, type ZaloEvent } from "./client";
+import { handleDriverRequest } from "./driver-requests";
 import { findLinkCode } from "./link";
 import { customerLinkedText, deliver, trackingUrl } from "./notify";
 
@@ -81,7 +82,10 @@ export async function handleZaloEvent(e: ZaloEvent) {
     return;
   }
 
-  // 3. Khách nhắn mã đơn đã liên kết: báo trạng thái.
+  // 3. Tài xế (có hoặc chưa có tài khoản) xin nhận đơn: "NHAN TX...", rồi gửi thông tin liên hệ.
+  if (await handleDriverRequest({ userId, driver: driver ?? null, text, plainText: plain(text) })) return;
+
+  // 4. Khách nhắn mã đơn đã liên kết: báo trạng thái.
   const code = plain(text).match(/TX\d{9}/)?.[0];
   if (code) {
     const order = await loadOrder({ code });
@@ -95,7 +99,7 @@ export async function handleZaloEvent(e: ZaloEvent) {
     }
   }
 
-  // 4. Khách nhắn tự do: AI đặt xe trả lời (nếu bật). Tài xế/admin không qua AI.
+  // 5. Khách nhắn tự do: AI đặt xe trả lời (nếu bật). Tài xế/admin không qua AI.
   const admin = driver ? null : await db.query.users.findFirst({ where: eq(schema.users.zaloUserId, userId), columns: { id: true } });
   if (!driver && !admin) {
     const ai = await getSetting("ai");
@@ -113,7 +117,7 @@ export async function handleZaloEvent(e: ZaloEvent) {
     }
   }
 
-  // 5. Không bật AI: người lần đầu nhắn nhận hướng dẫn. Những tin sau để nhân viên trả lời trên OA.
+  // 6. Không bật AI: người lần đầu nhắn nhận hướng dẫn. Những tin sau để nhân viên trả lời trên OA.
   if (!existing && !driver) await reply("reply", await helpText());
 }
 
@@ -179,6 +183,7 @@ async function helpText() {
   return [
     `Chào bạn, đây là kênh đặt xe đường dài của ${company.shortName}.`,
     `Đặt xe, tự trả giá: ${appUrl()}`,
+    `Tài xế xem đơn đang chờ: ${appUrl()}/tai-xe`,
     "Đã đặt xe? Gửi mã liên kết hiện trên trang theo dõi đơn để nhận thông báo tại đây.",
     company.hotline ? `Hotline: ${company.hotline}` : "",
   ]

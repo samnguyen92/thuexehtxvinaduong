@@ -15,6 +15,8 @@ import {
   Users,
   XCircle,
 } from "lucide-react";
+import { and, eq } from "drizzle-orm";
+import { db, schema } from "@/db";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { CopyButton } from "@/components/copy-button";
 import { Countdown } from "@/components/countdown";
@@ -65,6 +67,10 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/[l
       : null;
 
   const s = order.status;
+  const applied =
+    s === "PENDING_DRIVER"
+      ? await db.$count(schema.driverRequests, and(eq(schema.driverRequests.orderId, order.id), eq(schema.driverRequests.status, "PENDING")))
+      : 0;
   const live = s === "PENDING_DRIVER" || s === "DRIVER_ASSIGNED";
   const waitingMinutes = (nowMs() - order.createdAt.getTime()) / 60_000;
   const content = transferContent(order.code);
@@ -156,8 +162,11 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/[l
               <p className="text-sm text-muted-foreground">
                 {order.amountPaid > 0
                   ? o.searchingOtherText(order.amountPaid)
-                  : o.searchingText}
+                  : applied > 0
+                    ? o.driversApplied(applied)
+                    : o.searchingText}
               </p>
+              {order.amountPaid > 0 && applied > 0 && <p className="mt-1 text-sm">{o.driversApplied(applied)}</p>}
             </div>
           </div>
           {order.amountPaid === 0 && (waitingMinutes >= rules.noDriverRemindMinutes || order.totalPrice < order.referencePrice) && (

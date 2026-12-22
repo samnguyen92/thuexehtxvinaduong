@@ -54,6 +54,8 @@ export default async function PolicyPage({ params }: PageProps<"/[lang]/chinh-sa
 
           <h2>Personal information</h2>
           <p>Your name, phone number and addresses are used only to carry out the trip and draw up the transport contract. Your phone number is shared with the driver only after you have paid.</p>
+          <p className="mt-2">While your booking waits for a driver, its code, route, pickup time, car type, number of passengers and fare are shown publicly so drivers can apply. Your name, phone number, addresses and notes are not shown there.</p>
+          <p className="mt-2">Messages you send in the website chat are stored so we can help you. They are processed by an AI service to write replies, and our staff can read them.</p>
         </article>
       </main>
     );
@@ -97,6 +99,8 @@ export default async function PolicyPage({ params }: PageProps<"/[lang]/chinh-sa
 
         <h2>Thông tin cá nhân</h2>
         <p>Họ tên, số điện thoại và địa chỉ chỉ dùng để thực hiện chuyến đi và lập hợp đồng vận chuyển. Số điện thoại chỉ chia sẻ cho tài xế sau khi bạn đã thanh toán.</p>
+        <p className="mt-2">Trong lúc chờ tài xế, mã đơn, tuyến, giờ đón, loại xe, số khách và giá được hiện công khai để tài xế đăng ký. Họ tên, số điện thoại, địa chỉ và ghi chú của bạn không hiện ở đó.</p>
+        <p className="mt-2">Tin nhắn bạn gửi ở khung chat website được lưu để hỗ trợ bạn, được gửi tới dịch vụ AI để soạn câu trả lời, và nhân viên HTX có thể đọc.</p>
       </article>
     </main>
   );
