@@ -3,6 +3,7 @@ import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { VehicleType } from "@/db/schema";
 import { bookEmptyTrip, listOpenEmptyTrips, tripPickup } from "@/lib/empty-trips";
+import { zoneGuide } from "@/i18n/zone-guides";
 import { ORDER_STATUS_LABELS, VEHICLE_LABELS, VEHICLE_SEATS, VEHICLE_TYPES, formatVnd } from "@/lib/labels";
 import { createOrder } from "@/lib/orders";
 import { normalizePhone } from "@/lib/phone";
@@ -187,6 +188,7 @@ async function runTool(ctx: Ctx, name: string, args: Record<string, unknown>): P
           (r) =>
             `- ${r.vehicleType} (${VEHICLE_LABELS[r.vehicleType]}, tối đa ${VEHICLE_SEATS[r.vehicleType]} khách): ${maxDiscount > 0 ? `giá tham khảo ${formatVnd(r.basePrice)}, khách trả thấp nhất ${formatVnd(minOfferPrice(r.basePrice, maxDiscount))}` : `giá trọn gói cố định ${formatVnd(r.basePrice)}`}${roundTripQuote(r)}`,
         ),
+        ...[zoneGuide(d.code, "vi")?.fare ?? zoneGuide(o.code, "vi")?.fare ?? []].flat(),
         ...(returnOffer ? [`Khứ hồi: cùng xe và tài xế, giờ về cách giờ đi tối đa ${returnOffer.maxDays} ngày.`] : []),
         maxDiscount > 0 ? `Giá thấp hơn giá tham khảo thì có thể lâu mới có tài xế nhận.` : `Không nhận trả giá: đặt đúng giá trên.`,
       ].join("\n");

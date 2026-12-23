@@ -10,6 +10,7 @@ Từ trung tâm, xe đi qua Nhà Bè rồi sang phà Bình Khánh, sau đó ch�
 
 - Cuối tuần nên có mặt ở phà từ sáng sớm.
 - Chiều về nên đi sớm, hoặc ở lại chờ vãn khách.
+- Đi xe của HTX Vinaduong thì giá đã gồm vé phà, bạn không phải trả thêm ở bến.
 - Trong lúc đợi phà, bạn làm theo hướng dẫn của nhân viên bến và tài xế.
 
 ## Gợi ý lịch một ngày

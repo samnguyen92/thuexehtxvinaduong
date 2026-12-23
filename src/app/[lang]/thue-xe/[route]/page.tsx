@@ -90,6 +90,8 @@ export default async function RouteDetailPage({ params }: PageProps<"/[lang]/thu
   const from = zoneGuide(origin.code, lang);
   const to = zoneGuide(destination.code, lang);
   const road = origin.code === HUB_CODE ? to?.road : destination.code === HUB_CODE ? from?.road : undefined;
+  const fare = to?.fare ?? from?.fare;
+  const withFare = (s: string) => (fare ? `${s} ${fare}` : s);
   const places = [
     { title: t.pickupAt(a), items: from?.places ?? [] },
     { title: t.dropoffAt(b), items: to?.places ?? [] },
@@ -101,7 +103,7 @@ export default async function RouteDetailPage({ params }: PageProps<"/[lang]/thu
     .faq({ deposit, feePercent: rules.feePercent, freeCancelHours: rules.freeCancelHours, minLeadHours: rules.minLeadHours, returnOffer })
     .filter((f) => ["shared", "deposit", "cancel", "lead"].includes(f.id));
   const faq = [
-    { q: t.faqPriceQ(a, b), a: t.faqPriceA(priceText) },
+    { q: t.faqPriceQ(a, b), a: withFare(t.faqPriceA(priceText)) },
     ...(duration ? [{ q: t.faqTimeQ(a, b), a: t.faqTimeA(page.distanceKm, duration) }] : []),
     { q: t.faqPickupQ, a: t.faqPickupA(a, b) },
     ...(reverse ? [{ q: t.faqReturnQ(b, a), a: returnOffer ? t.faqRoundTripA(returnOffer.discountPercent, b, a, formatVnd(reverse.from)) : t.faqReturnA(b, a, formatVnd(reverse.from)) }] : []),
@@ -193,7 +195,7 @@ export default async function RouteDetailPage({ params }: PageProps<"/[lang]/thu
 
       <section className={`${SECTION} pt-12 sm:pt-16`}>
         <h2 className={H2}>{t.priceTitle(a, b)}</h2>
-        <p className="mt-2 text-muted-foreground">{t.priceIntro}</p>
+        <p className="mt-2 text-muted-foreground">{withFare(t.priceIntro)}</p>
         <ul className="mt-6 grid gap-4 sm:grid-cols-2">
           {page.prices.map((p) => {
             const car = d.home.fleet[p.vehicleType as keyof typeof d.home.fleet];

@@ -1,9 +1,10 @@
 import type { Locale } from "./config";
 
-type Guide = { short?: string; places: string[]; road?: string };
+type Guide = { short?: string; places: string[]; road?: string; fare?: string };
 
 /**
  * Nội dung riêng của từng nơi cho trang tuyến, theo mã vùng. Vùng chưa có ở đây thì trang tuyến bỏ phần này.
+ * `fare`: câu thêm về giá của tuyến có nơi này (vd vé phà), hiện cạnh bảng giá và trong hỏi đáp.
  * `road`: đường đi giữa nơi đó và TP.HCM, chỉ hiện khi một đầu tuyến là TP.HCM.
  */
 const GUIDES: Record<string, Record<Locale, Guide>> = {
@@ -15,10 +16,12 @@ const GUIDES: Record<string, Record<Locale, Guide>> = {
     vi: {
       places: ["Bãi biển 30/4", "Chợ Hàng Dương", "Trung tâm Cần Thạnh", "Đảo Khỉ, rừng ngập mặn"],
       road: "Xe đi qua Nhà Bè, sang phà Bình Khánh rồi theo đường Rừng Sác ra biển. Cuối tuần và ngày lễ phà thường đông, nên đi sớm.",
+      fare: "Giá đã gồm vé phà Bình Khánh.",
     },
     en: {
       places: ["30/4 Beach", "Hang Duong market", "Can Thanh centre", "Monkey Island and the mangrove forest"],
       road: "The route goes through Nha Be, crosses on the Binh Khanh ferry and follows Rung Sac road to the coast. The ferry is busy at weekends and on holidays, so leave early.",
+      fare: "The Binh Khanh ferry ticket is included.",
     },
   },
   VUNG_TAU: {
