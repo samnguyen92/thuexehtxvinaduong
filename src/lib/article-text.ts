@@ -1,9 +1,10 @@
 /**
  * Cú pháp bài cẩm nang, đủ dùng mà không cho chèn HTML:
  *   ## Mục lớn   ### Mục nhỏ   - gạch đầu dòng   1. danh sách số   **chữ đậm**   [chữ](link)
+ *   ![mô tả hình](/hinh/...)   đứng riêng một dòng, chỉ nhận hình có sẵn trên website
  * Dòng trống ngăn đoạn. Dùng chung cho trang khách và khung xem trước trong quản trị.
  */
-export type Block = { type: "h2" | "h3" | "p"; text: string } | { type: "ul" | "ol"; items: string[] };
+export type Block = { type: "h2" | "h3" | "p"; text: string } | { type: "ul" | "ol"; items: string[] } | { type: "image"; src: string; alt: string };
 export type Inline = { type: "text"; text: string } | { type: "bold"; text: string } | { type: "link"; text: string; href: string };
 
 export function parseBlocks(body: string): Block[] {
@@ -19,6 +20,12 @@ export function parseBlocks(body: string): Block[] {
     const heading = /^(#{1,3})\s+(.+)$/.exec(line);
     if (heading) {
       blocks.push({ type: heading[1].length === 3 ? "h3" : "h2", text: heading[2] });
+      open = false;
+      continue;
+    }
+    const image = /^!\[([^\]]*)\]\((\/hinh\/[\w/-]+\.(?:webp|jpe?g|png))\)$/.exec(line);
+    if (image) {
+      blocks.push({ type: "image", alt: image[1], src: image[2] });
       open = false;
       continue;
     }
@@ -55,4 +62,4 @@ export function parseInline(text: string): Inline[] {
 }
 
 /** Số phút đọc, khoảng 200 chữ một phút. */
-export const readingMinutes = (body: string) => Math.max(1, Math.round(body.split(/\s+/).filter(Boolean).length / 200));
+export const readingMinutes = (body: string) => Math.max(1, Math.round(body.replace(/^!\[.*$/gm, "").split(/\s+/).filter(Boolean).length / 200));

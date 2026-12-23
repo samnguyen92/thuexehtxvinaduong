@@ -59,7 +59,9 @@ kiểm tra trùng chuyến. Bật/tắt, mức giảm và số ngày chờ tối
 
 Bài viết cho khách tìm trên Google, ở `/cam-nang` (chỉ tiếng Việt). Admin soạn ở **Cẩm nang**, có khung xem trước; bài nháp
 không ai ngoài admin thấy. Bài gắn với một nơi đến thì hiện giá đang áp dụng của tuyến đó, và trang tuyến dẫn lại bài. Đừng gõ
-giá vào nội dung bài. Địa chỉ trang được giữ cố định sau lần đăng đầu. `npm run db:guides` nạp các bài nháp trong
+giá vào nội dung bài. Địa chỉ trang được giữ cố định sau lần đăng đầu. Hình bìa chọn
+theo nơi đến, hình trong bài chèn bằng nút **Chèn hình vào bài**; thêm hình mới thì đặt vào `public/hinh/cam-nang` và khai
+báo ở `src/lib/guide-images.ts`. `npm run db:guides` nạp các bài nháp trong
 `scripts/guides/`, bỏ qua bài đã có.
 
 ## Đánh giá sau chuyến

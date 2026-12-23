@@ -15,11 +15,12 @@ export const listArticles = cache(() =>
     where: eq(a.published, true),
     orderBy: [desc(a.publishedAt), desc(a.createdAt)],
     columns: { id: true, slug: true, title: true, excerpt: true, zoneId: true, publishedAt: true, updatedAt: true },
+    with: { zone: { columns: { code: true } } },
   }),
 );
 export type ArticleSummary = Awaited<ReturnType<typeof listArticles>>[number];
 
-export const getArticle = cache((slug: string) => db.query.articles.findFirst({ where: and(eq(a.slug, slug), eq(a.published, true)) }));
+export const getArticle = cache((slug: string) => db.query.articles.findFirst({ where: and(eq(a.slug, slug), eq(a.published, true)), with: { zone: { columns: { code: true } } } }));
 
 export type ArticleInput = { title: string; excerpt: string; body: string; zoneId: string | null; slug: string };
 type SaveResult = { ok: true; id: string; published: boolean; touchedSite: boolean } | { ok: false; error: string };

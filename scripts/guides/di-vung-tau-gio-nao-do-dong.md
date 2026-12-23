@@ -4,6 +4,8 @@ vung: VUNG_TAU
 ---
 Đường từ TP.HCM đi Vũng Tàu không xa, nhưng cùng quãng đường đó, đi đúng giờ hay sai giờ có thể chênh nhau khá nhiều thời gian. Nếu được chọn, bạn nên tránh hai lúc: **chiều thứ Sáu ra khỏi thành phố** và **chiều Chủ nhật quay về**.
 
+![Cuối tuần đi Vũng Tàu: nên đi trưa hoặc tối thứ Sáu, sáng sớm thứ Bảy; về sáng hoặc tối muộn Chủ nhật; tránh chiều thứ Sáu và chiều Chủ nhật](/hinh/cam-nang/gio-di-vung-tau.webp)
+
 ## Chọn giờ đi
 
 - **Cuối tuần:** đi sáng sớm thứ Bảy, trước khi đường ra cao tốc đông lên. Nếu muốn đi từ thứ Sáu, bạn đi buổi trưa hoặc chờ qua giờ tan tầm buổi tối.

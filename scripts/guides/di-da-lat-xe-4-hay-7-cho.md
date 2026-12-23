@@ -13,6 +13,8 @@ TP.HCM đi Đà Lạt là chuyến đường dài, gần như ngồi xe cả bu�
 
 Trẻ nhỏ cũng cần một chỗ ngồi riêng, nên bạn tính cả bé khi đếm số người.
 
+![Xe 4 chỗ hợp 1 đến 3 khách, 4 khách nếu ít hành lý; xe 7 chỗ hợp 4 đến 6 khách](/hinh/cam-nang/chon-xe-4-hay-7-cho.webp)
+
 ## Đừng quên hành lý chiều về
 
 Đi Đà Lạt về hay có thêm hoa, mứt, rau củ và đặc sản. Lúc đi xe vừa khít thì lúc về rất dễ thiếu chỗ. Bạn nên chừa lại một khoảng trống trong cốp, hoặc chọn xe lớn hơn ngay từ đầu.

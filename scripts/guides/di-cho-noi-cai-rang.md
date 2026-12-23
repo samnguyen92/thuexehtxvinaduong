@@ -4,6 +4,8 @@ vung: CAN_THO
 ---
 Chợ nổi Cái Răng ở Cần Thơ đông nhất lúc trời vừa sáng, tới giữa buổi sáng là đã vãn. Vì vậy, chuyến đi có trọn vẹn hay không chủ yếu nằm ở giờ khởi hành.
 
+![Hai cách đi chợ nổi Cái Răng: tới Cần Thơ từ chiều hôm trước, hoặc khởi hành lúc khuya để tới nơi khi gần sáng](/hinh/cam-nang/hai-cach-di-cho-noi.webp)
+
 ## Cách 1: Đi từ hôm trước
 
 Đây là cách nhẹ nhàng nhất. Bạn tới Cần Thơ buổi chiều, ăn tối và dạo bến Ninh Kiều, ngủ một đêm rồi ra chợ từ sáng sớm. Cách này hợp với gia đình có trẻ nhỏ hoặc người lớn tuổi.

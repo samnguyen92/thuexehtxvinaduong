@@ -12,6 +12,8 @@ Xe gia đình nhận chở khách lấy tiền mà không có phù hiệu là xe
 
 ## Nhìn ở đâu trên xe?
 
+![Phù hiệu ở góc trên kính trước phía ghế phụ, dòng chữ XE HỢP ĐỒNG trên kính trước và kính sau, biển số trùng với phù hiệu và hợp đồng](/hinh/cam-nang/phu-hieu-tren-xe.webp)
+
 - **Phù hiệu:** ở góc trên bên phải kính trước, gần tem kiểm định.
 - **Chữ “XE HỢP ĐỒNG”:** trên kính trước và kính sau.
 

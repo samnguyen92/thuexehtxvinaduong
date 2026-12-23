@@ -1,6 +1,8 @@
+import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { articlePath, type ArticleSummary } from "@/lib/articles";
+import { coverOf } from "@/lib/guide-images";
 
 /** Lưới bài cẩm nang. Cẩm nang chỉ có tiếng Việt nên chữ để thẳng ở đây. */
 export function ArticleGrid({ articles, heading: H = "h3" }: { articles: ArticleSummary[]; heading?: "h2" | "h3" }) {
@@ -8,12 +10,16 @@ export function ArticleGrid({ articles, heading: H = "h3" }: { articles: Article
     <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {articles.map((x) => (
         <li key={x.id} className="min-w-0">
-          <Link href={articlePath(x)} className="group flex h-full flex-col gap-2 rounded-xl border bg-background p-5 transition-colors hover:border-primary">
-            <H className="font-heading text-lg leading-snug font-semibold text-balance break-words group-hover:text-primary">{x.title}</H>
-            <p className="flex-1 text-sm leading-relaxed text-muted-foreground">{x.excerpt}</p>
-            <span className="flex items-center gap-1 pt-1 text-sm font-medium text-primary">
-              Đọc bài <ArrowRight className="size-4" />
-            </span>
+          <Link href={articlePath(x)} className="group flex h-full flex-col overflow-hidden rounded-xl border bg-background transition-colors hover:border-primary">
+            {/* Hình bìa chỉ để trang trí, tiêu đề ngay dưới đã nói đủ. */}
+            <Image src={coverOf(x.zone?.code).src} alt="" width={1200} height={630} sizes="(min-width: 1024px) 368px, (min-width: 640px) 50vw, 100vw" className="aspect-[1200/630] w-full object-cover" />
+            <div className="flex flex-1 flex-col gap-2 p-5">
+              <H className="font-heading text-lg leading-snug font-semibold text-balance break-words group-hover:text-primary">{x.title}</H>
+              <span className="flex-1 text-sm leading-relaxed text-muted-foreground">{x.excerpt}</span>
+              <span className="flex items-center gap-1 pt-1 text-sm font-medium text-primary">
+                Đọc bài <ArrowRight className="size-4" />
+              </span>
+            </div>
           </Link>
         </li>
       ))}

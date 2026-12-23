@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { parseBlocks, parseInline } from "@/lib/article-text";
 
@@ -42,6 +43,8 @@ export function ArticleBody({ body }: { body: string }) {
                 <Text text={b.text} />
               </p>
             );
+          case "image":
+            return <Image key={i} src={b.src} alt={b.alt} width={1600} height={1000} sizes="(min-width: 768px) 736px, 100vw" className="mt-6 h-auto w-full rounded-xl border first:mt-0" />;
           default: {
             const List = b.type;
             return (

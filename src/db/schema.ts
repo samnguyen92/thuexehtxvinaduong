@@ -669,6 +669,8 @@ export const driverRequests = pgTable(
 
 // ---------- Quan hệ (cho db.query ... with) ----------
 
+export const articlesRelations = relations(articles, ({ one }) => ({ zone: one(zones, { fields: [articles.zoneId], references: [zones.id] }) }));
+
 export const reviewsRelations = relations(reviews, ({ one }) => ({
   order: one(orders, { fields: [reviews.orderId], references: [orders.id] }),
   driver: one(drivers, { fields: [reviews.driverId], references: [drivers.id] }),

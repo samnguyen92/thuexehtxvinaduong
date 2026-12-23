@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ChevronRight, Phone } from "lucide-react";
@@ -9,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { dict } from "@/i18n";
 import { readingMinutes } from "@/lib/article-text";
 import { articlePath, getArticle, listArticles } from "@/lib/articles";
+import { coverOf } from "@/lib/guide-images";
 import { formatVnd } from "@/lib/labels";
 import { telHref } from "@/lib/phone";
 import { HUB_CODE, listRoutePages, routePath, shortZone } from "@/lib/routes";
@@ -35,7 +37,7 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/cam-nang/[
       siteName: "HTX Vinaduong",
       title,
       description,
-      images: ["/brand/og.png"],
+      images: [{ url: coverOf(article.zone?.code).src, width: 1200, height: 630 }],
       publishedTime: article.publishedAt?.toISOString(),
       modifiedTime: article.updatedAt.toISOString(),
     },
@@ -55,6 +57,7 @@ export default async function ArticlePage({ params }: PageProps<"/[lang]/cam-nan
   // Bài cùng nơi đến lên trước, còn lại theo thứ tự mới nhất.
   const same = (x: { zoneId: string | null }) => Number(article.zoneId !== null && x.zoneId === article.zoneId);
   const more = all.filter((x) => x.id !== article.id).sort((x, y) => same(y) - same(x)).slice(0, 3);
+  const cover = coverOf(article.zone?.code);
   const site = process.env.APP_URL ?? "";
   const org = { "@type": "Organization", name: company.name, url: site };
 
@@ -66,7 +69,7 @@ export default async function ArticlePage({ params }: PageProps<"/[lang]/cam-nan
             "@type": "Article",
             headline: article.title,
             description: article.excerpt,
-            image: `${site}/brand/og.png`,
+            image: `${site}${cover.src}`,
             inLanguage: "vi",
             mainEntityOfPage: `${site}${articlePath(article)}`,
             datePublished: article.publishedAt?.toISOString(),
@@ -99,6 +102,7 @@ export default async function ArticlePage({ params }: PageProps<"/[lang]/cam-nan
           Cập nhật {day.format(article.updatedAt)} · {readingMinutes(article.body)} phút đọc
         </p>
         <p className="mt-5 text-lg leading-relaxed text-muted-foreground">{article.excerpt}</p>
+        <Image src={cover.src} alt={cover.alt} width={1200} height={630} preload sizes="(min-width: 768px) 736px, 100vw" className="mt-6 h-auto w-full rounded-2xl" />
         <div className="mt-8">
           <ArticleBody body={article.body} />
         </div>

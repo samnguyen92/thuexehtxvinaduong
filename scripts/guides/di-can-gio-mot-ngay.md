@@ -4,6 +4,8 @@ vung: CAN_GIO
 ---
 Cần Giờ hợp với chuyến đi trong ngày: có rừng ngập mặn, hải sản và biển mà không phải đi xa. Điều cần tính trước là chuyến phà Bình Khánh.
 
+![Đường đi Cần Giờ: trung tâm TP.HCM, Nhà Bè, phà Bình Khánh, Đảo Khỉ, chợ Hàng Dương, bãi biển 30/4](/hinh/cam-nang/so-do-di-can-gio.webp)
+
 ## Qua phà Bình Khánh
 
 Từ trung tâm, xe đi qua Nhà Bè rồi sang phà Bình Khánh, sau đó chạy theo đường Rừng Sác ra tới biển. Phà chạy cả ngày lẫn đêm. Ngày thường thường không phải đợi lâu, còn sáng cuối tuần và ngày lễ thì hay xếp hàng.
