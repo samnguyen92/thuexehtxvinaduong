@@ -22,6 +22,7 @@ import { listPublicReviews, publicRating } from "@/lib/reviews";
 import { getSetting } from "@/lib/settings";
 import { getBookingData } from "@/lib/site";
 import { CAR_PHOTOS, HERO_PHOTO } from "@/lib/site-photos";
+import { VEHICLE_PAGES } from "@/lib/vehicle-pages";
 import { BookingForm } from "./booking-form";
 
 // Bảng giá đổi trong trang quản trị gọi revalidateSite(); chuyến tài xế đăng đổi thường nên làm mới mỗi phút.
@@ -85,6 +86,8 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
             "@type": "LocalBusiness",
             "@id": `${site}/#htx`,
             name: company.name,
+            description: t.meta.description,
+            areaServed: zones.map((z) => zoneName(z, lang)),
             url: site,
             logo: `${site}/brand/logo.png`,
             image: `${site}/brand/og.png`,
@@ -123,6 +126,7 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
                 feePercent={rules.feePercent}
                 deposit={deposit}
                 returnOffer={returnOffer}
+                hotline={company.hotline}
               />
             ) : (
               <p className="text-sm text-muted-foreground">{h.noRoutes}</p>
@@ -246,6 +250,7 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
         <ul className="mt-6 grid gap-4 sm:grid-cols-2">
           {VEHICLE_TYPES.map((v, i) => {
             const car = h.fleet[v as keyof typeof h.fleet];
+            const vehiclePage = VEHICLE_PAGES.find((x) => x.vehicleType === v);
             return (
               <li key={v} className="overflow-hidden rounded-2xl border bg-background shadow-sm">
                 <div className="relative aspect-[16/10]">
@@ -254,7 +259,15 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
                 </div>
                 <div className="p-5 sm:p-6">
                   <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-                    <h3 className="font-heading text-xl font-semibold">{car.title}</h3>
+                    <h3 className="font-heading text-xl font-semibold">
+                      {vehiclePage ? (
+                        <Link href={lp(lang, vehiclePage.path)} className="hover:text-primary">
+                          {t.vehiclePage.title(vehiclePage.seats)}
+                        </Link>
+                      ) : (
+                        car.title
+                      )}
+                    </h3>
                     {Number.isFinite(lowest(i)) && (
                       <p className="text-sm">
                         {h.from} <b className="font-heading text-lg text-primary tabular-nums">{formatVnd(lowest(i))}</b>

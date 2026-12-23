@@ -191,6 +191,7 @@ export default async function RouteDetailPage({ params }: PageProps<"/[lang]/thu
               feePercent={rules.feePercent}
               deposit={deposit}
               returnOffer={returnOffer}
+              hotline={company.hotline}
             />
           </div>
         </div>

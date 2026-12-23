@@ -99,7 +99,7 @@ export async function createOrder(input: NewOrderInput): Promise<Result<{ code: 
   let referencePrice = route.basePrice;
   if (input.returnTime) {
     const offer = returnOfferOf(rules);
-    if (!offer) return { ok: false, error: "Hiện chưa nhận đặt khứ hồi, vui lòng đặt từng chiều" };
+    if (!offer) return { ok: false, error: "Chuyến khứ hồi vui lòng liên hệ HTX để được báo giá" };
     const back = await db.query.routePrices.findFirst({
       where: and(
         eq(schema.routePrices.originZoneId, input.destinationZoneId),

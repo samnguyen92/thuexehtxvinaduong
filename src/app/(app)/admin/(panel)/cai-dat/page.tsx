@@ -115,8 +115,8 @@ export default async function SettingsPage() {
             <span className="grid gap-1">
               <span className="text-sm font-medium">Cho đặt khứ hồi</span>
               <span className="text-xs text-muted-foreground">
-                Bật: khách chọn thêm giờ về, một tài xế chạy cả hai chiều, chiều về được giảm theo mức bên dưới. Tắt: chỉ đặt một chiều. Đơn đã đặt giữ
-                nguyên.
+                Bật: khách chọn thêm giờ về, một tài xế chạy cả hai chiều, chiều về được giảm theo mức bên dưới. Tắt: web chỉ nhận
+                một chiều và mời khách liên hệ HTX để báo giá khứ hồi. Đơn đã đặt giữ nguyên.
               </span>
             </span>
           </label>

@@ -17,6 +17,7 @@ import { lp, zoneName as zoneLabel } from "@/i18n/config";
 import { useLang, useT } from "@/i18n/client";
 import { VEHICLE_SEATS, VEHICLE_TYPES, formatVnd } from "@/lib/labels";
 import { OFFER_STEP, minOfferPrice, returnLegPrice, returnWindow, type ReturnOffer } from "@/lib/pricing";
+import { telHref } from "@/lib/phone";
 import type { BookingRoute, BookingZone } from "@/lib/site";
 import { formatDateTime, formatDuration, nowMs, parseVnLocal, toVnLocal } from "@/lib/time";
 import { cn } from "@/lib/utils";
@@ -41,7 +42,9 @@ export function BookingForm({
   feePercent,
   deposit,
   returnOffer,
+  hotline,
   initial,
+  initialVehicle = "7_SEAT",
 }: {
   zones: BookingZone[];
   routes: BookingRoute[];
@@ -53,8 +56,11 @@ export function BookingForm({
   deposit: boolean;
   /** null = không nhận đặt khứ hồi. */
   returnOffer: ReturnOffer | null;
+  /** Để mời gọi khi khách cần khứ hồi. Trống thì dẫn sang trang liên hệ. */
+  hotline: string;
   /** Tuyến điền sẵn (trang tuyến). */
   initial?: PickRoute;
+  initialVehicle?: VehicleType;
 }) {
   const [state, action] = useActionState(bookTrip, undefined);
   const lang = useLang();
@@ -64,7 +70,7 @@ export function BookingForm({
   const hcm = zones[0]?.id ?? "";
   const [origin, setOrigin] = useState(initial?.origin ?? hcm);
   const [destination, setDestination] = useState(initial?.destination ?? "");
-  const [vehicle, setVehicle] = useState<VehicleType>("7_SEAT");
+  const [vehicle, setVehicle] = useState<VehicleType>(initialVehicle);
   const [pickupTime, setPickupTime] = useState("");
   const [offer, setOffer] = useState<number | null>(null);
   // Ô giá khách gõ trực tiếp (chỉ chữ số); null = đang không gõ, hiện giá hiện tại.
@@ -304,6 +310,21 @@ export function BookingForm({
               <p className="text-xs text-muted-foreground">{b.returnHint(returnOffer.maxDays)}</p>
             )}
           </div>
+        )}
+
+        {!returnOffer && (
+          <p className="rounded-lg bg-muted px-3 py-2.5 text-sm">
+            {b.needReturn}{" "}
+            {hotline ? (
+              <a href={telHref(hotline)} className="font-semibold whitespace-nowrap text-primary hover:underline">
+                {t.header.call} {hotline}
+              </a>
+            ) : (
+              <Link href={lp(lang, "/lien-he")} className="font-semibold text-primary hover:underline">
+                {b.contactUs}
+              </Link>
+            )}
+          </p>
         )}
 
         <fieldset className="grid gap-1.5">

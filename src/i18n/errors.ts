@@ -12,7 +12,7 @@ const EXACT: Record<string, string> = {
   "Chọn ngày giờ đón": "Choose a pickup date and time",
   "Chọn ngày và giờ đón": "Choose a pickup date and time",
   "Chọn ngày giờ về": "Choose a return date and time",
-  "Hiện chưa nhận đặt khứ hồi, vui lòng đặt từng chiều": "Round trips are not available right now. Please book each way separately",
+  "Chuyến khứ hồi vui lòng liên hệ HTX để được báo giá": "For round trips, please contact us for a quote",
   "Tuyến này chưa nhận đặt khứ hồi, vui lòng đặt từng chiều": "Round trips are not available on this route. Please book each way separately",
   "Nhập họ tên": "Enter your full name",
   "Số điện thoại không hợp lệ": "Invalid phone number",
