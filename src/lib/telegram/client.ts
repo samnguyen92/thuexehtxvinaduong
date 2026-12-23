@@ -47,12 +47,21 @@ export const deleteWebhook = (token: string) => call(token, "deleteWebhook");
 export const setWebhook = (token: string, url: string, secretToken: string) =>
   call(token, "setWebhook", { url, secret_token: secretToken, allowed_updates: ["message", "callback_query"] });
 
-/** Menu lệnh hiện khi gõ "/" trong nhóm. */
+/** Menu lệnh hiện khi gõ "/" trong nhóm và trong chat riêng với bot. */
 export const setCommands = (token: string) =>
-  call(token, "setMyCommands", {
-    scope: { type: "all_group_chats" },
-    commands: [{ command: "lienket", description: "Liên kết nhóm nhận báo (kèm mã từ trang quản trị)" }],
-  });
+  Promise.all([
+    call(token, "setMyCommands", {
+      scope: { type: "all_group_chats" },
+      commands: [{ command: "lienket", description: "Liên kết nhóm nhận báo (kèm mã từ trang quản trị)" }],
+    }),
+    call(token, "setMyCommands", {
+      scope: { type: "all_private_chats" },
+      commands: [
+        { command: "don", description: "Tài xế: xem đơn đang chờ" },
+        { command: "taixe", description: "Tài xế: liên kết để nhận đơn" },
+      ],
+    }),
+  ]);
 
 export type InlineButton = { text: string; url: string } | { text: string; data: string };
 /** Các hàng nút dưới tin. Mảng rỗng: gỡ hết nút. */
@@ -91,6 +100,29 @@ export const editHtml = (token: string, chatId: string, messageId: number, html:
 export const editKeyboard = (token: string, chatId: string, messageId: number, keyboard: Keyboard) =>
   call(token, "editMessageReplyMarkup", { chat_id: chatId, message_id: messageId, ...markup(keyboard) }).catch(ignoreUnchanged);
 
+/** Hiện nút gửi số điện thoại của chính người dùng (chỉ dùng được trong chat riêng). */
+export const askPhone = (token: string, chatId: string, html: string) =>
+  call(token, "sendMessage", {
+    chat_id: chatId,
+    text: html,
+    parse_mode: "HTML",
+    reply_markup: { keyboard: [[{ text: "📱 Chia sẻ số điện thoại", request_contact: true }]], resize_keyboard: true, one_time_keyboard: true },
+  });
+
+/** Gửi tin và cất nút chia sẻ số điện thoại. */
+export const sendAndHidePhoneButton = (token: string, chatId: string, html: string) =>
+  call(token, "sendMessage", {
+    chat_id: chatId,
+    text: html,
+    parse_mode: "HTML",
+    link_preview_options: { is_disabled: true },
+    reply_markup: { remove_keyboard: true },
+  });
+
+/** Trả lời lượt bấm bằng cách mở chat riêng với bot (đường dẫn t.me của chính bot). */
+export const answerWithLink = (token: string, id: string, url: string) =>
+  call(token, "answerCallbackQuery", { callback_query_id: id, url }).catch(() => {});
+
 /** Trả lời lượt bấm nút, chỉ người bấm thấy. Nút hết hạn thì bỏ qua lỗi. */
 export const answerCallback = (token: string, id: string, text = "", alert = false) =>
   call(token, "answerCallbackQuery", { callback_query_id: id, text: text.slice(0, 200), show_alert: alert }).catch(() => {});
@@ -117,6 +149,7 @@ export type TelegramUpdate = {
     is_topic_message?: boolean;
     from?: TelegramUser;
     text?: string;
+    contact?: { phone_number: string; user_id?: number };
   };
   callback_query?: {
     id: string;

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNotNull } from "drizzle-orm";
 import { CheckCircle2, CircleAlert, ExternalLink, Plus, Send, Trash2, Unplug } from "lucide-react";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { CopyButton } from "@/components/copy-button";
@@ -12,31 +12,35 @@ import { db, schema } from "@/db";
 import { requireAdmin } from "@/lib/auth";
 import { getTelegram } from "@/lib/telegram/client";
 import { TELEGRAM_EVENTS, TELEGRAM_EVENT_LABELS } from "@/lib/telegram/groups";
-import { ADMIN_START, activeTelegramCode } from "@/lib/telegram/link";
+import { ADMIN_START, activeTelegramCode, driverBotUrl } from "@/lib/telegram/link";
 import { formatTime, nowMs, timeAgo } from "@/lib/time";
 import { SettingsForm } from "../cai-dat/settings-form";
 import { ActionButton } from "./action-button";
-import { disconnectTelegram, newGroupCode, newMyLink, removeGroup, saveGroup, saveTelegramBot, testGroup, unlinkMyTelegram } from "./actions";
+import { disconnectTelegram, newDriverGroupCode, newGroupCode, newMyLink, removeGroup, saveGroup, saveTelegramBot, testGroup, unlinkMyTelegram } from "./actions";
 
 export const metadata: Metadata = { title: "Telegram" };
 
 export default async function TelegramPage() {
   const admin = await requireAdmin();
-  const [tg, groups, groupCode, myCode, me] = await Promise.all([
+  const [tg, allGroups, groupCode, driverCode, myCode, me, linkedDrivers] = await Promise.all([
     getTelegram(),
     db.query.telegramGroups.findMany({ orderBy: [asc(schema.telegramGroups.createdAt)] }),
     activeTelegramCode("GROUP"),
+    activeTelegramCode("DRIVER_GROUP"),
     activeTelegramCode("ADMIN", admin.id),
     db.query.users.findFirst({ where: eq(schema.users.id, admin.id), columns: { telegramUserId: true, telegramName: true } }),
+    db.$count(schema.drivers, and(eq(schema.drivers.status, "ACTIVE"), isNotNull(schema.drivers.telegramUserId))),
   ]);
+  const groups = allGroups.filter((g) => g.kind === "STAFF");
+  const driverGroups = allGroups.filter((g) => g.kind === "DRIVER");
   const now = nowMs();
   const connected = Boolean(tg.botToken);
   const waitingMe = !me?.telegramUserId && myCode;
 
   return (
     <>
-      <PageHeader title="Telegram" description="Bot báo việc vào nhóm điều hành, duyệt tài xế và tiếp nhận khách ngay trong nhóm." />
-      {connected && (groupCode || waitingMe) && <AutoRefresh seconds={5} />}
+      <PageHeader title="Telegram" description="Bot báo việc vào nhóm điều hành, duyệt tài xế, tiếp nhận khách, và đăng đơn mới vào nhóm tài xế." />
+      {connected && (groupCode || driverCode || waitingMe) && <AutoRefresh seconds={5} />}
 
       <div className="grid min-w-0 grid-cols-1 gap-6">
         <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-background p-4">
@@ -107,53 +111,87 @@ export default async function TelegramPage() {
               </ActionButton>
             </div>
             {groupCode ? (
-              <ol className="list-decimal space-y-2 p-4 pl-9 text-sm">
-                <li>
-                  Trong Telegram, thêm <b>@{tg.botUsername}</b> vào nhóm.
-                </li>
-                <li>
-                  Gửi dòng này vào nhóm (dùng được đến {formatTime(groupCode.expiresAt)}, một lần):
-                  <span className="mt-1.5 flex w-fit max-w-full items-center gap-2 rounded-lg bg-muted p-2">
-                    <code className="min-w-0 break-all">
-                      /lienket@{tg.botUsername} {groupCode.code}
-                    </code>
-                    <CopyButton text={`/lienket@${tg.botUsername} ${groupCode.code}`} size="icon-sm" label="Sao chép lệnh" />
-                  </span>
-                </li>
-                <li>Bot trả lời &quot;Đã liên kết nhóm&quot; là xong. Trang tự cập nhật.</li>
-              </ol>
+              <LinkSteps botUsername={tg.botUsername} code={groupCode} />
             ) : (
               groups.length === 0 && <p className="p-4 text-sm text-muted-foreground">Chưa có nhóm nào. Bấm Liên kết nhóm mới để lấy mã.</p>
             )}
           </section>
         )}
 
-        {connected &&
-          groups.map((g) => (
-            <div key={g.id} className="grid gap-2">
-              <SettingsForm
-                title={g.title}
-                description={g.lastSentAt ? `Báo lần cuối ${timeAgo(g.lastSentAt, now)}` : "Chưa báo tin nào"}
-                action={saveGroup.bind(null, g.id)}
-              >
-                {g.lastError && <p className="rounded-lg bg-destructive/10 p-2 text-sm text-destructive sm:col-span-2">{g.lastError}</p>}
-                <Check name="enabled" defaultChecked={g.enabled} label="Bật báo vào nhóm này" strong />
-                {TELEGRAM_EVENTS.map((e) => (
-                  <Check key={e} name={e} defaultChecked={g.events.includes(e)} label={TELEGRAM_EVENT_LABELS[e]} />
-                ))}
-              </SettingsForm>
-              <div className="flex justify-end gap-2">
-                <ActionButton action={testGroup.bind(null, g.id)} size="sm" variant="outline">
-                  <Send /> Gửi tin thử
-                </ActionButton>
-                <ActionButton action={removeGroup.bind(null, g.id)} size="sm" variant="ghost" confirmText={`Gỡ nhóm "${g.title}"?`}>
-                  <Trash2 /> Gỡ nhóm
-                </ActionButton>
+        {connected && groups.map((g) => <GroupForm key={g.id} group={g} now={now} />)}
+
+        {connected && (
+          <section className="rounded-xl border bg-background">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b p-4">
+              <div>
+                <h2 className="font-medium">Nhóm tài xế ({driverGroups.length})</h2>
+                <p className="text-sm text-muted-foreground">
+                  Đơn mới tự đăng vào nhóm kèm nút Nhận đơn. Chỉ có tuyến, giờ, hạng xe và tiền; không có địa chỉ hay thông tin khách.
+                </p>
               </div>
+              <ActionButton action={newDriverGroupCode} variant="outline">
+                <Plus /> Liên kết nhóm tài xế
+              </ActionButton>
             </div>
-          ))}
+            {driverCode && <LinkSteps botUsername={tg.botUsername} code={driverCode} />}
+            <div className="grid gap-2 p-4 text-sm">
+              <p>
+                <b>{linkedDrivers}</b> tài xế đã liên kết Telegram. Gửi đường dẫn này cho tài xế, họ bấm Start rồi chia sẻ số điện thoại là xong:
+              </p>
+              <span className="flex w-fit max-w-full items-center gap-2 rounded-lg bg-muted p-2">
+                <code className="min-w-0 break-all">{driverBotUrl(tg.botUsername)}</code>
+                <CopyButton text={driverBotUrl(tg.botUsername)} size="icon-sm" label="Sao chép đường dẫn cho tài xế" />
+              </span>
+            </div>
+          </section>
+        )}
+        {connected && driverGroups.map((g) => <GroupForm key={g.id} group={g} now={now} />)}
       </div>
     </>
+  );
+}
+
+function LinkSteps({ botUsername, code }: { botUsername: string; code: { code: string; expiresAt: Date } }) {
+  const command = `/lienket@${botUsername} ${code.code}`;
+  return (
+    <ol className="list-decimal space-y-2 p-4 pl-9 text-sm">
+      <li>
+        Trong Telegram, thêm <b>@{botUsername}</b> vào nhóm.
+      </li>
+      <li>
+        Gửi dòng này vào nhóm (dùng được đến {formatTime(code.expiresAt)}, một lần):
+        <span className="mt-1.5 flex w-fit max-w-full items-center gap-2 rounded-lg bg-muted p-2">
+          <code className="min-w-0 break-all">{command}</code>
+          <CopyButton text={command} size="icon-sm" label="Sao chép lệnh" />
+        </span>
+      </li>
+      <li>Bot trả lời &quot;Đã liên kết nhóm&quot; là xong. Trang tự cập nhật.</li>
+    </ol>
+  );
+}
+
+function GroupForm({ group: g, now }: { group: typeof schema.telegramGroups.$inferSelect; now: number }) {
+  return (
+    <div className="grid gap-2">
+      <SettingsForm
+        title={g.title}
+        description={`${g.kind === "DRIVER" ? "Nhóm tài xế" : "Nhóm điều hành"} · ${g.lastSentAt ? `Báo lần cuối ${timeAgo(g.lastSentAt, now)}` : "Chưa báo tin nào"}`}
+        action={saveGroup.bind(null, g.id)}
+      >
+        {g.lastError && <p className="rounded-lg bg-destructive/10 p-2 text-sm text-destructive sm:col-span-2">{g.lastError}</p>}
+        <Check name="enabled" defaultChecked={g.enabled} label={g.kind === "DRIVER" ? "Đăng đơn mới vào nhóm này" : "Bật báo vào nhóm này"} strong />
+        {g.kind === "STAFF" &&
+          TELEGRAM_EVENTS.map((e) => <Check key={e} name={e} defaultChecked={g.events.includes(e)} label={TELEGRAM_EVENT_LABELS[e]} />)}
+      </SettingsForm>
+      <div className="flex justify-end gap-2">
+        <ActionButton action={testGroup.bind(null, g.id)} size="sm" variant="outline">
+          <Send /> Gửi tin thử
+        </ActionButton>
+        <ActionButton action={removeGroup.bind(null, g.id)} size="sm" variant="ghost" confirmText={`Gỡ nhóm "${g.title}"?`}>
+          <Trash2 /> Gỡ nhóm
+        </ActionButton>
+      </div>
+    </div>
   );
 }
 

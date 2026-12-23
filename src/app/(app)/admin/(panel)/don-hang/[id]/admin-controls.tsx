@@ -44,12 +44,12 @@ export function AssignDialog({
   orderId: string;
   drivers: { id: string; fullName: string; phone: string }[];
   vehicles: { id: string; licensePlate: string; model: string | null }[];
-  /** Duyệt yêu cầu nhận đơn gửi qua Zalo (điền sẵn tài xế nếu nhận ra). */
-  request?: { id: string; driverId: string | null; fromMember: boolean };
+  /** Duyệt yêu cầu nhận đơn gửi qua Zalo hoặc Telegram (điền sẵn tài xế nếu nhận ra). */
+  request?: { id: string; driverId: string | null; fromMember: boolean; channel: "Zalo" | "Telegram" };
 }) {
   const [open, setOpen] = useState(false);
   const [driverId, setDriverId] = useState(request?.driverId ?? "");
-  const [linkZalo, setLinkZalo] = useState(false);
+  const [linkAccount, setLinkAccount] = useState(false);
   const [vehicleId, setVehicleId] = useState("");
   const [pending, run] = useRun();
   return (
@@ -91,9 +91,9 @@ export function AssignDialog({
           </div>
           {request && !request.fromMember && (
             <label className="flex items-start gap-2 text-sm">
-              <input type="checkbox" className="mt-0.5 size-4" checked={linkZalo} onChange={(e) => setLinkZalo(e.target.checked)} />
+              <input type="checkbox" className="mt-0.5 size-4" checked={linkAccount} onChange={(e) => setLinkAccount(e.target.checked)} />
               <span>
-                Gắn Zalo này với tài xế đã chọn. Zalo này sẽ nhận SĐT khách khi chuyến chốt, nên hãy gọi SĐT tài xế để kiểm tra đúng người trước.
+                Gắn {request.channel} này với tài xế đã chọn. Tài khoản này sẽ nhận SĐT khách khi chuyến chốt, nên hãy gọi SĐT tài xế để kiểm tra đúng người trước.
               </span>
             </label>
           )}
@@ -105,7 +105,7 @@ export function AssignDialog({
               run(
                 () =>
                   request
-                    ? adminApproveRequest(orderId, request.id, driverId, vehicleId, linkZalo)
+                    ? adminApproveRequest(orderId, request.id, driverId, vehicleId, linkAccount)
                     : adminAssign(orderId, driverId, vehicleId),
                 () => setOpen(false),
               )

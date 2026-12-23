@@ -204,8 +204,8 @@ export async function claimOrder(
   driverId: string,
   vehicleId: string,
   actor: { type: "DRIVER" | "ADMIN"; id: string },
-  /** Admin duyệt một yêu cầu nhận đơn gửi qua Zalo; linkZalo: gắn Zalo đó với tài xế. */
-  request?: { id: string; linkZalo: boolean },
+  /** Admin duyệt một yêu cầu nhận đơn; linkAccount: gắn Zalo/Telegram đã gửi yêu cầu với tài xế. */
+  request?: { id: string; linkAccount: boolean },
 ): Promise<Result> {
   const [order, driver, vehicle, rules] = await Promise.all([
     db.query.orders.findFirst({ where: eq(schema.orders.id, orderId) }),
@@ -264,8 +264,8 @@ export async function claimOrder(
 async function decideRequests(
   tx: Tx,
   orderId: string,
-  driver: { id: string; zaloUserId: string | null },
-  request?: { id: string; linkZalo: boolean },
+  driver: { id: string; zaloUserId: string | null; telegramUserId: string | null },
+  request?: { id: string; linkAccount: boolean },
 ) {
   const r = schema.driverRequests;
   const pending = await tx.select().from(r).where(and(eq(r.orderId, orderId), eq(r.status, "PENDING")));
@@ -275,9 +275,15 @@ async function decideRequests(
       .update(r)
       .set(approved ? { status: "APPROVED", driverId: driver.id } : { status: "CLOSED" })
       .where(eq(r.id, q.id));
-    if (approved && request?.linkZalo && !driver.zaloUserId) {
-      const taken = await tx.query.drivers.findFirst({ where: eq(schema.drivers.zaloUserId, q.zaloUserId), columns: { id: true } });
-      if (!taken) await tx.update(schema.drivers).set({ zaloUserId: q.zaloUserId }).where(eq(schema.drivers.id, driver.id));
+    if (!approved || !request?.linkAccount) continue;
+    const d = schema.drivers;
+    if (q.zaloUserId && !driver.zaloUserId) {
+      const taken = await tx.query.drivers.findFirst({ where: eq(d.zaloUserId, q.zaloUserId), columns: { id: true } });
+      if (!taken) await tx.update(d).set({ zaloUserId: q.zaloUserId }).where(eq(d.id, driver.id));
+    }
+    if (q.telegramUserId && !driver.telegramUserId) {
+      const taken = await tx.query.drivers.findFirst({ where: eq(d.telegramUserId, q.telegramUserId), columns: { id: true } });
+      if (!taken) await tx.update(d).set({ telegramUserId: q.telegramUserId }).where(eq(d.id, driver.id));
     }
   }
 }

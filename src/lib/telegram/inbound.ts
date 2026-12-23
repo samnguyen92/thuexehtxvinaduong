@@ -15,6 +15,7 @@ import {
   type Keyboard,
   type TelegramUpdate,
 } from "./client";
+import { claimFromButton, handleDriverPrivate } from "./drivers";
 import { TELEGRAM_EVENTS, withOpenLink } from "./groups";
 import { ADMIN_START, consumeTelegramCode } from "./link";
 
@@ -35,7 +36,7 @@ export async function handleTelegramUpdate(u: TelegramUpdate) {
     .returning({ eventId: schema.webhookEvents.eventId });
   if (!fresh) return;
 
-  if (u.callback_query) return handleButton(tg.botToken, u.callback_query);
+  if (u.callback_query) return handleButton(tg.botToken, tg.botUsername, u.callback_query);
   if (!u.message) return;
   if (u.message.chat.type === "private") return handlePrivate(tg.botToken, u.message);
   return handleGroup(tg.botToken, tg.botUsername, u.message);
@@ -50,19 +51,27 @@ async function handleGroup(token: string, botUsername: string, msg: Message) {
   const threadId = msg.is_topic_message && msg.message_thread_id ? String(msg.message_thread_id) : "";
   const reply = (html: string) => sendHtml(token, chatId, html, { threadId: threadId || undefined });
 
-  const code = await consumeTelegramCode("GROUP", (cmd[2] ?? "").toUpperCase());
+  const code = await consumeTelegramCode(["GROUP", "DRIVER_GROUP"], (cmd[2] ?? "").toUpperCase());
   if (!code) {
     await reply("❌ Mã liên kết không đúng hoặc đã hết hạn.\nLấy mã mới trong trang quản trị, mục <b>Telegram</b>.");
     return;
   }
   const title = msg.chat.title || "Nhóm Telegram";
+  const kind = code.kind === "DRIVER_GROUP" ? ("DRIVER" as const) : ("STAFF" as const);
+  const events = kind === "STAFF" ? TELEGRAM_EVENTS : [];
   await db
     .insert(schema.telegramGroups)
-    .values({ chatId, threadId, title, events: TELEGRAM_EVENTS })
+    .values({ chatId, threadId, title, kind, events })
     .onConflictDoUpdate({
       target: [schema.telegramGroups.chatId, schema.telegramGroups.threadId],
-      set: { title, enabled: true, lastError: null },
+      set: { title, kind, events, enabled: true, lastError: null },
     });
+  if (kind === "DRIVER") {
+    await reply(
+      `✅ Đã liên kết nhóm tài xế <b>${escapeHtml(title)}</b>.\nĐơn mới sẽ đăng vào đây. Muốn chạy đơn nào, bấm <b>Nhận đơn</b> dưới tin; HTX duyệt rồi bot nhắn riêng cho bạn.`,
+    );
+    return;
+  }
   await reply(`✅ Đã liên kết nhóm <b>${escapeHtml(title)}</b>.\nTừ giờ đơn mới, tài xế xin nhận đơn và khách cần hỗ trợ sẽ báo vào đây.`);
 }
 
@@ -73,7 +82,7 @@ async function handlePrivate(token: string, msg: Message) {
   const chatId = String(msg.chat.id);
   const start = (msg.text ?? "").trim().match(/^\/start\s+(\S+)$/)?.[1];
   if (start?.startsWith(ADMIN_START)) {
-    const code = await consumeTelegramCode("ADMIN", start.slice(ADMIN_START.length));
+    const code = await consumeTelegramCode(["ADMIN"], start.slice(ADMIN_START.length));
     const user = code?.targetId
       ? await db.query.users.findFirst({ where: and(eq(schema.users.id, code.targetId), eq(schema.users.active, true)), columns: { id: true, name: true } })
       : null;
@@ -90,20 +99,22 @@ async function handlePrivate(token: string, msg: Message) {
     await sendHtml(token, chatId, `✅ Đã liên kết với tài khoản quản trị <b>${escapeHtml(user.name)}</b>.\nBạn bấm được các nút Duyệt, Từ chối, Tiếp nhận trong nhóm điều hành.`);
     return;
   }
+  if (await handleDriverPrivate(token, msg)) return;
   const { hotline, shortName } = await getSetting("company");
   await sendHtml(
     token,
     chatId,
-    [`Xin chào, đây là bot của ${escapeHtml(shortName)}. Bot chưa trả lời tin nhắn riêng.`, `Đặt xe tại: ${process.env.APP_URL ?? ""}`, hotline && `Hotline: ${escapeHtml(hotline)}`].filter(Boolean).join("\n"),
+    [`Xin chào, đây là bot của ${escapeHtml(shortName)}. Bot chưa trả lời câu hỏi qua tin nhắn riêng.`, `Đặt xe tại: ${process.env.APP_URL ?? ""}`, "Tài xế: gửi /taixe để liên kết, /don để xem đơn đang chờ.", hotline && `Hotline: ${escapeHtml(hotline)}`].filter(Boolean).join("\n"),
   );
 }
 
-// ---------- Nút trong nhóm điều hành ----------
+// ---------- Nút bấm ----------
 
-async function handleButton(token: string, q: Callback) {
+async function handleButton(token: string, botUsername: string, q: Callback) {
   const answer = (text = "", alert = false) => answerCallback(token, q.id, text, alert);
   const button = parseButton(q.data ?? "");
   if (!button || !q.message) return answer("Nút này không còn dùng được.");
+  if (button.action === "claim") return claimFromButton(token, botUsername, q, button.id);
   const admin = await db.query.users.findFirst({
     where: and(eq(schema.users.telegramUserId, String(q.from.id)), eq(schema.users.active, true)),
     columns: { id: true, name: true },

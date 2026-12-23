@@ -23,19 +23,19 @@ export async function adminAssign(orderId: string, driverId: string, vehicleId: 
   return res.ok ? done(orderId, "Đã gán tài xế") : res;
 }
 
-/** Duyệt tài xế xin nhận đơn qua Zalo: gán đơn, tuỳ chọn gắn Zalo đó với tài xế. */
+/** Duyệt tài xế xin nhận đơn: gán đơn, tuỳ chọn gắn Zalo/Telegram đã gửi yêu cầu với tài xế. */
 export async function adminApproveRequest(
   orderId: string,
   requestId: string,
   driverId: string,
   vehicleId: string,
-  linkZalo: boolean,
+  linkAccount: boolean,
 ): Promise<ActionResult> {
   const admin = await requireAdmin();
   const res = await approveDriverRequest(z.uuid().parse(requestId), admin.id, {
     driverId: z.uuid().parse(driverId),
     vehicleId: z.uuid().parse(vehicleId),
-    linkZalo: z.boolean().parse(linkZalo),
+    linkAccount: z.boolean().parse(linkAccount),
   });
   return res.ok ? done(orderId, "Đã duyệt và gán tài xế") : res;
 }
@@ -43,7 +43,7 @@ export async function adminApproveRequest(
 export async function adminRejectRequest(orderId: string, requestId: string): Promise<ActionResult> {
   const admin = await requireAdmin();
   const res = await rejectDriverRequest(z.uuid().parse(requestId), admin.name);
-  return res.ok ? done(orderId, "Đã từ chối, tài xế được báo qua Zalo") : res;
+  return res.ok ? done(orderId, "Đã từ chối và báo tài xế") : res;
 }
 
 const PaymentSchema = z.object({

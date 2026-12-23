@@ -1,6 +1,6 @@
 # Kết nối Telegram
 
-Bot Telegram báo việc vào **nhóm điều hành** của nhân viên HTX. Nhân viên duyệt tài xế và tiếp nhận khách ngay trong nhóm. Chạy độc lập với Zalo OA: chỉ dùng Telegram cũng được.
+Bot Telegram báo việc vào **nhóm điều hành** của nhân viên HTX và đăng đơn mới vào **nhóm tài xế**. Tài xế bấm **Nhận đơn**, nhân viên bấm **Duyệt**, bot nhắn riêng kết quả cho tài xế. Chạy độc lập với Zalo OA: chỉ dùng Telegram cũng được.
 
 ## 1. Tạo bot
 
@@ -36,6 +36,31 @@ Mỗi nhóm chọn được loại tin muốn nhận. Chỉ thêm nhân viên HT
 | Khách chat cần nhân viên | **Tiếp nhận**: AI ngừng trả lời, bạn trả lời khách ở mục Chat khách hàng. |
 
 Việc đã xử lý (từ Telegram hay trang quản trị) thì tin tự gỡ nút và ghi ai làm, lúc nào.
+
+## 6. Nhóm tài xế
+
+1. Tạo một nhóm Telegram **khác** với nhóm điều hành, thêm bot và các tài xế.
+2. Trang quản trị → Telegram → **Liên kết nhóm tài xế**, sao chép dòng `/lienket@tenbot MÃ` rồi gửi vào nhóm đó.
+3. Từ đó đơn mới, đơn khách tăng giá và đơn mở lại tự đăng vào nhóm kèm nút **Nhận đơn**. Đơn đã có tài xế hoặc đã huỷ thì tin tự gỡ nút.
+
+Tin trong nhóm chỉ có tuyến, giờ đón, hạng xe, số khách và tiền. Địa chỉ, ghi chú, tên và số điện thoại khách không đưa vào nhóm.
+
+## 7. Tài xế liên kết Telegram
+
+Thêm tài xế ở mục **Tài xế** trước, đúng số điện thoại họ dùng cho Telegram. Rồi gửi họ đường dẫn trong mục **Nhóm tài xế** (`https://t.me/tenbot?start=taixe`): bấm **Start**, bấm **Chia sẻ số điện thoại**. Số khớp danh sách là liên kết xong, chỉ làm một lần.
+
+| Việc | Chuyện gì xảy ra |
+|---|---|
+| Tài xế đã liên kết bấm **Nhận đơn** | Yêu cầu vào nhóm điều hành, chờ **Duyệt**. Đơn chưa giữ cho họ đến lúc đó. |
+| Người chưa liên kết bấm **Nhận đơn** | Telegram mở chat riêng với bot để chia sẻ số. Số chưa có trong danh sách thì HTX nhận tên và số để gọi lại. |
+| HTX duyệt hoặc từ chối | Bot nhắn riêng kết quả. |
+| Khách thanh toán | Bot nhắn riêng tên, số điện thoại khách và địa chỉ đón, trả. |
+| Trước giờ đón, đơn huỷ, đổi tài xế | Bot nhắn riêng cho tài xế của chuyến. |
+| Gửi `/don` cho bot | Xem các đơn đang chờ, bấm nhận ngay. |
+
+Người lạ mở trang `/tai-xe` trên website cũng có nút **Nhận qua Telegram** ở từng đơn, cách làm như trên.
+
+Tài xế chặn bot thì liên kết tự gỡ; họ mở lại đường dẫn trên để liên kết lại. Telegram của tài xế dùng số khác số trong danh sách: duyệt yêu cầu của họ trong trang quản trị và tích ô **Gắn Telegram này với tài xế** sau khi đã gọi kiểm tra.
 
 ## Sự cố
 

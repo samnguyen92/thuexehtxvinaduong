@@ -89,7 +89,7 @@ async function loadRequests(orderId: string) {
   });
   if (!rows.length) return [];
   const contacts = await db.query.zaloContacts.findMany({
-    where: inArray(schema.zaloContacts.zaloUserId, rows.map((r) => r.zaloUserId)),
+    where: inArray(schema.zaloContacts.zaloUserId, rows.flatMap((r) => r.zaloUserId ?? [])),
     columns: { zaloUserId: true, displayName: true },
   });
   return rows.map((r) => ({ ...r, zaloName: contacts.find((c) => c.zaloUserId === r.zaloUserId)?.displayName ?? null }));
@@ -235,7 +235,7 @@ export default async function OrderDetailPage({ params }: PageProps<"/admin/don-
                 return (
                   <div key={r.id} className="grid gap-1.5 border-t pt-3 text-sm">
                     <p className="font-medium">
-                      {r.driver?.fullName ?? r.zaloName ?? "Người dùng Zalo"}
+                      {r.driver?.fullName ?? r.zaloName ?? (r.telegramUserId ? "Người dùng Telegram" : "Người dùng Zalo")}
                       <span className="font-normal text-muted-foreground"> · {timeAgo(r.createdAt, now)}</span>
                     </p>
                     <p className="break-words text-muted-foreground">
@@ -257,7 +257,7 @@ export default async function OrderDetailPage({ params }: PageProps<"/admin/don-
                         orderId={order.id}
                         drivers={drivers}
                         vehicles={vehicles}
-                        request={{ id: r.id, driverId: known?.id ?? null, fromMember: Boolean(r.driver) }}
+                        request={{ id: r.id, driverId: known?.id ?? null, fromMember: Boolean(r.driver), channel: r.telegramUserId ? "Telegram" : "Zalo" }}
                       />
                       <RejectRequestButton orderId={order.id} requestId={r.id} />
                     </div>

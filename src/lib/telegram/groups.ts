@@ -1,10 +1,11 @@
 import "server-only";
 import { and, eq, gt, inArray, ne } from "drizzle-orm";
 import { db, schema } from "@/db";
-import type { TelegramEvent, TelegramRef } from "@/db/schema";
+import type { TelegramEvent, TelegramGroupKind, TelegramRef } from "@/db/schema";
+import { claimButton } from "./buttons";
 import { TelegramError, editHtml, escapeHtml, getTelegram, sendHtml, type InlineButton, type Keyboard } from "./client";
 
-/** Nhóm điều hành: nơi bot báo việc cho nhân viên HTX. Gửi hỏng không được làm hỏng nghiệp vụ. */
+/** Nhóm điều hành (báo việc cho nhân viên HTX) và nhóm tài xế (đăng đơn mới). Gửi hỏng không được làm hỏng nghiệp vụ. */
 
 export const TELEGRAM_EVENT_LABELS: Record<TelegramEvent, string> = {
   order_new: "Đơn mới, khách đặt chuyến tài xế đăng",
@@ -20,13 +21,14 @@ type Group = typeof schema.telegramGroups.$inferSelect;
 const g = schema.telegramGroups;
 const m = schema.telegramMessages;
 
-/** Nút mở trang quản trị. Telegram chỉ nhận nút https; chạy trên máy (http) thì ghi đường dẫn vào tin. */
+/** Nút mở website. Telegram chỉ nhận nút https; chạy trên máy (http) thì ghi đường dẫn vào tin. */
 function openLink(path: string): { row: InlineButton[]; suffix: string } {
   const url = `${process.env.APP_URL ?? ""}${path}`;
-  return url.startsWith("https://") ? { row: [{ text: "Mở trang quản trị", url }], suffix: "" } : { row: [], suffix: `\n${escapeHtml(url)}` };
+  const text = path.startsWith("/admin") ? "Mở trang quản trị" : "Xem đơn";
+  return url.startsWith("https://") ? { row: [{ text, url }], suffix: "" } : { row: [], suffix: `\n${escapeHtml(url)}` };
 }
 
-/** Bàn phím của một tin: các nút xử lý, rồi hàng nút mở trang quản trị. */
+/** Bàn phím của một tin: các nút xử lý, rồi hàng nút mở website. */
 export function withOpenLink(rows: Keyboard, path: string): Keyboard {
   const { row } = openLink(path);
   return row.length ? [...rows, row] : rows;
@@ -74,32 +76,72 @@ export type GroupAlert = {
   action?: { type: TelegramRef; id: string; rows: Keyboard };
 };
 
-/** Báo vào mọi nhóm đang bật loại tin này. Không ném lỗi. */
+/** Báo vào mọi nhóm điều hành đang bật loại tin này. Không ném lỗi. */
 export async function alertGroups(a: GroupAlert) {
   try {
     const { botToken } = await getTelegram();
     if (!botToken) return;
-    const groups = (await db.query.telegramGroups.findMany({ where: eq(g.enabled, true) })).filter((x) => x.events.includes(a.event));
-    if (!groups.length) return;
+    const groups = (await enabledGroups("STAFF")).filter((x) => x.events.includes(a.event));
     const html = `<b>${escapeHtml(a.title)}</b>\n${escapeHtml(a.text)}${openLink(a.path).suffix}`;
     const keyboard = withOpenLink(a.action?.rows ?? [], a.path);
-    await Promise.all(
-      groups.map(async (group) => {
-        const sent = await sendToGroup(botToken, group, html, keyboard);
-        if (sent.ok && a.action) {
-          await db.insert(m).values({ groupId: group.id, chatId: sent.chatId, messageId: sent.messageId, refType: a.action.type, refId: a.action.id, html, path: a.path });
-        }
-      }),
-    );
+    await sendToGroups(botToken, groups, html, keyboard, a.path, a.action);
   } catch (e) {
     console.error("[telegram] Lỗi báo vào nhóm:", e);
+  }
+}
+
+const enabledGroups = (kind: TelegramGroupKind) => db.query.telegramGroups.findMany({ where: and(eq(g.enabled, true), eq(g.kind, kind)) });
+
+/** Gửi vào nhiều nhóm; tin có việc kèm theo thì lưu lại để sửa khi việc đã xong. */
+async function sendToGroups(token: string, groups: Group[], html: string, keyboard: Keyboard, path: string, ref?: { type: TelegramRef; id: string }) {
+  await Promise.all(
+    groups.map(async (group) => {
+      const sent = await sendToGroup(token, group, html, keyboard);
+      if (sent.ok && ref) {
+        await db.insert(m).values({ groupId: group.id, chatId: sent.chatId, messageId: sent.messageId, refType: ref.type, refId: ref.id, html, path });
+      }
+    }),
+  );
+}
+
+/** Đăng đơn đang chờ vào các nhóm tài xế, kèm nút Nhận đơn. `text` chỉ gồm thông tin công khai. Không ném lỗi. */
+export async function postToDriverGroups(o: { id: string; code: string }, title: string, text: string) {
+  try {
+    const { botToken } = await getTelegram();
+    if (!botToken) return;
+    const path = `/tai-xe/don/${o.code}`;
+    const html = `<b>${escapeHtml(title)}</b>\n${escapeHtml(text)}${openLink(path).suffix}`;
+    await sendToGroups(botToken, await enabledGroups("DRIVER"), html, withOpenLink([[claimButton(o.id)]], path), path, { type: "order", id: o.id });
+  } catch (e) {
+    console.error("[telegram] Lỗi đăng đơn vào nhóm tài xế:", e);
+  }
+}
+
+/** Đơn không còn chờ tài xế (hoặc có tin mới thay thế): gỡ nút khỏi các tin đang mở trong nhóm tài xế. */
+export const closeDriverPosts = (orderId: string, line: string) => closeGroupMessages("order", [orderId], "closed", line);
+
+/** Nhắn riêng một người đã mở chat với bot. Không ném lỗi. */
+export async function sendPrivate(telegramUserId: string, text: string) {
+  try {
+    const { botToken } = await getTelegram();
+    if (!botToken) return false;
+    await sendHtml(botToken, telegramUserId, escapeHtml(text));
+    return true;
+  } catch (e) {
+    const error = e instanceof Error ? e.message : String(e);
+    console.error("[telegram] Không nhắn riêng được:", error);
+    // Đã chặn bot hoặc xoá tài khoản: bỏ liên kết để admin thấy và lần bấm sau liên kết lại.
+    if (/blocked by the user|user is deactivated/i.test(error)) {
+      await db.update(schema.drivers).set({ telegramUserId: null, telegramName: null }).where(eq(schema.drivers.telegramUserId, telegramUserId)).catch(() => {});
+    }
+    return false;
   }
 }
 
 export async function sendTestToGroup(groupId: string) {
   const [{ botToken }, group] = await Promise.all([getTelegram(), db.query.telegramGroups.findFirst({ where: eq(g.id, groupId) })]);
   if (!botToken || !group) return { ok: false as const, error: "Chưa kết nối bot hoặc nhóm không còn" };
-  return sendToGroup(botToken, group, `✅ <b>Tin thử</b>\nNhóm ${escapeHtml(group.title)} đang nhận báo từ hệ thống đặt xe.`, []);
+  return sendToGroup(botToken, group, `✅ <b>Tin thử</b>\nNhóm ${escapeHtml(group.title)} ${group.kind === "DRIVER" ? "sẽ nhận đơn mới tại đây" : "đang nhận báo từ hệ thống đặt xe"}.`, []);
 }
 
 /** Chỉ sửa tin trong khoảng này; tin cũ hơn không còn ai xem. */
@@ -117,7 +159,7 @@ export async function closeGroupMessages(type: TelegramRef, ids: string[], state
     await Promise.all(
       rows.map(async (row) => {
         try {
-          await editHtml(botToken, row.chatId, row.messageId, `${row.html}\n\n${escapeHtml(line)}`, withOpenLink([], row.path));
+          await editHtml(botToken, row.chatId, row.messageId, `${row.html}\n\n${escapeHtml(line)}`, type === "order" ? [] : withOpenLink([], row.path));
           await db.update(m).set({ state }).where(eq(m.id, row.id));
         } catch (e) {
           console.error("[telegram] Không sửa được tin trong nhóm:", e instanceof Error ? e.message : e);

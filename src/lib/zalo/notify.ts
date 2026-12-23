@@ -10,7 +10,7 @@ import { getSetting } from "@/lib/settings";
 import { driverShareText } from "@/lib/share-text";
 import { chatButtons, requestButtons } from "@/lib/telegram/buttons";
 import { getTelegram } from "@/lib/telegram/client";
-import { alertGroups, closeGroupMessages, type GroupAlert } from "@/lib/telegram/groups";
+import { alertGroups, closeDriverPosts, closeGroupMessages, postToDriverGroups, sendPrivate, type GroupAlert } from "@/lib/telegram/groups";
 import { formatDateTime, formatTime } from "@/lib/time";
 import { getZalo, sendText, zaloReady } from "./client";
 
@@ -49,6 +49,8 @@ export const trackingUrl = (o: { code: string; trackingToken: string; locale?: s
   `${appUrl()}${o.locale === "en" ? "/en" : ""}/don/${o.code}?t=${o.trackingToken}`;
 
 type Recipient = { type: ZaloTarget; id: string | null; zaloUserId: string };
+/** Người nhận có thể có Zalo, Telegram hoặc cả hai. */
+type Contact = Omit<Recipient, "zaloUserId"> & { zaloUserId: string | null; telegramUserId?: string | null };
 
 /** Gửi một tin và ghi nhật ký. Không ném lỗi: thông báo hỏng không được làm hỏng nghiệp vụ. */
 export async function deliver(r: Recipient, kind: string, text: string, orderId: string | null = null) {
@@ -113,11 +115,18 @@ async function admins(): Promise<Recipient[]> {
 
 const customerOf = (o: FullOrder): Recipient | null =>
   o.zaloUserId ? { type: "ORDER", id: o.id, zaloUserId: o.zaloUserId } : null;
-const driverOf = (o: FullOrder): Recipient | null =>
-  o.driver?.zaloUserId ? { type: "DRIVER", id: o.driver.id, zaloUserId: o.driver.zaloUserId } : null;
+const driverOf = (o: FullOrder): Contact | null => o.driver && { type: "DRIVER", ...pickIds(o.driver) };
+const pickIds = (d: { id: string; zaloUserId: string | null; telegramUserId: string | null }) => ({
+  id: d.id,
+  zaloUserId: d.zaloUserId,
+  telegramUserId: d.telegramUserId,
+});
 
-async function sendAll(list: (Recipient | null)[], kind: string, text: string, orderId: string | null) {
-  for (const r of list) if (r) await deliver(r, kind, text, orderId);
+async function sendAll(list: (Contact | null)[], kind: string, text: string, orderId: string | null) {
+  for (const r of list) {
+    if (r?.telegramUserId) await sendPrivate(r.telegramUserId, text);
+    if (r?.zaloUserId) await deliver({ ...r, zaloUserId: r.zaloUserId }, kind, text, orderId);
+  }
 }
 
 /** Loại tin admin → bộ lọc và dòng đầu của tin trong nhóm điều hành Telegram. */
@@ -177,6 +186,19 @@ function forDrivers(o: FullOrder, heading?: string) {
   return heading ? text.replace(/^🚗 ĐƠN MỚI/, heading) : text;
 }
 
+/** Đăng đơn vào nhóm Telegram tài xế. Trong nhóm có thể có người ngoài: không địa chỉ, ghi chú hay thông tin khách. */
+const postToDrivers = (o: FullOrder, title: string) =>
+  postToDriverGroups(
+    o,
+    `${title}: ${route(o)}`,
+    [
+      `🕒 ${formatDateTime(o.pickupTime)}`,
+      `🚙 ${VEHICLE_LABELS[o.vehicleType]} · ${o.passengerCount} khách`,
+      `💰 Giá ${formatVnd(o.totalPrice)} · tài xế nhận ${formatVnd(o.driverNetIncome)}`,
+      `Mã đơn ${o.code}`,
+    ].join("\n"),
+  );
+
 function orderSummary(o: FullOrder) {
   return [
     `Mã đơn ${o.code}: ${route(o)}`,
@@ -210,9 +232,10 @@ export function notifyOrderCreated(orderId: string) {
     const [drivers] = await Promise.all([
       activeDrivers(),
       tellGroup("new_order", `${summary}\n${VEHICLE_LABELS[o.vehicleType]} · ${o.passengerCount} khách`, orderPath(o)),
+      o.status === "PENDING_DRIVER" && postToDrivers(o, "🚗 ĐƠN MỚI"),
     ]);
     await sendAll(drivers, "new_order", forDrivers(o), o.id);
-    await sendAll(await admins(), "new_order", `Đơn mới ${summary}\nĐã báo ${drivers.length} tài xế qua Zalo.\n${appUrl()}${orderPath(o)}`, o.id);
+    await sendAll(await admins(), "new_order", `Đơn mới ${summary}${drivers.length ? `\nĐã báo ${drivers.length} tài xế qua Zalo.` : ""}\n${appUrl()}${orderPath(o)}`, o.id);
   });
 }
 
@@ -220,6 +243,8 @@ export function notifyPriceRaised(orderId: string) {
   queueNotify(async () => {
     const o = await loadOrder({ id: orderId });
     if (!o || o.status !== "PENDING_DRIVER") return;
+    await closeDriverPosts(o.id, "⬆️ Khách đã tăng giá, xem tin mới bên dưới");
+    await postToDrivers(o, "⬆️ KHÁCH TĂNG GIÁ");
     await sendAll(await activeDrivers(), "price_raised", forDrivers(o, "⬆️ KHÁCH TĂNG GIÁ"), o.id);
   });
 }
@@ -244,7 +269,7 @@ export function notifyAssigned(orderId: string) {
   });
 }
 
-/** Có người nhắn NHAN vào OA: báo admin vào duyệt. */
+/** Có người xin nhận đơn (Zalo hoặc Telegram): báo admin vào duyệt. */
 export function notifyDriverRequest(requestId: string) {
   queueNotify(async () => {
     const r = await db.query.driverRequests.findFirst({ where: eq(schema.driverRequests.id, requestId), with: { driver: true } });
@@ -277,12 +302,13 @@ export function notifyRequestsDecided(orderId: string, since: Date, adminId?: st
     const by = admin ? `${admin.name} đã duyệt` : "Đã giao đơn";
     const idsOf = (status: string) => rows.filter((r) => r.status === status).map((r) => r.id);
     await Promise.all([
+      closeDriverPosts(orderId, "✅ Đã có tài xế nhận"),
       closeGroupMessages("request", idsOf("APPROVED"), "approved", `✅ ${by} lúc ${formatTime(new Date())}: ${taken}`),
       closeGroupMessages("request", idsOf("CLOSED"), "closed", `☑️ Đơn đã giao cho người khác: ${taken}`),
     ]);
     for (const r of rows) {
-      await deliver(
-        { type: "DRIVER", id: r.driverId, zaloUserId: r.zaloUserId },
+      await sendAll(
+        [{ type: "DRIVER", id: r.driverId, zaloUserId: r.zaloUserId, telegramUserId: r.telegramUserId }],
         "request_decided",
         r.status === "APPROVED"
           ? `HTX đã xác nhận bạn chạy chuyến ${o.code} (${route(o)}, ${formatDateTime(o.pickupTime)}).${o.status === "DRIVER_ASSIGNED" ? " Đang chờ khách thanh toán, HTX sẽ báo khi chuyến chốt." : ""}\nXem chuyến: ${appUrl()}/tai-xe?tab=cua-toi`
@@ -299,10 +325,13 @@ export function notifyRequestRejected(requestId: string, adminName: string) {
     const r = await db.query.driverRequests.findFirst({ where: eq(schema.driverRequests.id, requestId), with: { order: { columns: { code: true } } } });
     if (!r) return;
     await closeGroupMessages("request", [r.id], "rejected", `❌ ${adminName} đã từ chối lúc ${formatTime(new Date())}`);
-    await deliver(
-      { type: "DRIVER", id: r.driverId, zaloUserId: r.zaloUserId },
+    const { hotline } = await getSetting("company");
+    // Bot Telegram không chuyển tin nhắn cho nhân viên như Zalo OA.
+    const contact = r.zaloUserId ? "bạn nhắn tại đây" : hotline ? `gọi hotline ${hotline}` : "liên hệ HTX";
+    await sendAll(
+      [{ type: "DRIVER", id: r.driverId, zaloUserId: r.zaloUserId, telegramUserId: r.telegramUserId }],
       "request_decided",
-      `HTX chưa xác nhận bạn cho đơn ${r.order.code}. Cần trao đổi thêm, bạn nhắn tại đây. Xem đơn khác: ${appUrl()}/tai-xe`,
+      `HTX chưa xác nhận bạn cho đơn ${r.order.code}. Cần trao đổi thêm, ${contact}. Xem đơn khác: ${appUrl()}/tai-xe`,
       r.orderId,
     );
   });
@@ -401,15 +430,16 @@ export function notifyReleased(orderId: string, prevDriverId: string, penalty: n
       o.id,
     );
     const prev = await db.query.drivers.findFirst({ where: eq(schema.drivers.id, prevDriverId) });
-    if (prev?.zaloUserId) {
-      await deliver(
-        { type: "DRIVER", id: prev.id, zaloUserId: prev.zaloUserId },
+    if (prev) {
+      await sendAll(
+        [{ type: "DRIVER", ...pickIds(prev) }],
         "driver_withdrew",
         `Bạn đã rời chuyến ${o.code} (${route(o)}, ${formatDateTime(o.pickupTime)}).${penalty > 0 ? ` Ghi nợ phí huỷ ${formatVnd(penalty)}.` : ""}`,
         o.id,
       );
     }
     const others = (await activeDrivers()).filter((d) => d.id !== prevDriverId);
+    await postToDrivers(o, "🔁 ĐƠN MỞ LẠI");
     await sendAll(others, "reopened", forDrivers(o, "🔁 ĐƠN MỞ LẠI"), o.id);
     await tellAdmins(
       "driver_withdrew",
@@ -429,9 +459,12 @@ export function notifyCancelled(orderId: string, driverId: string | null) {
       .set({ status: "CLOSED" })
       .where(and(eq(schema.driverRequests.orderId, o.id), eq(schema.driverRequests.status, "PENDING")))
       .returning();
-    await closeGroupMessages("request", waiting.map((r) => r.id), "closed", "🚫 Đơn đã huỷ");
+    await Promise.all([
+      closeDriverPosts(o.id, "🚫 Đơn đã huỷ"),
+      closeGroupMessages("request", waiting.map((r) => r.id), "closed", "🚫 Đơn đã huỷ"),
+    ]);
     for (const r of waiting) {
-      await deliver({ type: "DRIVER", id: r.driverId, zaloUserId: r.zaloUserId }, "request_decided", `Đơn ${o.code} đã huỷ nên không cần tài xế nữa. Xem đơn khác: ${appUrl()}/tai-xe`, o.id);
+      await sendAll([{ type: "DRIVER", id: r.driverId, zaloUserId: r.zaloUserId, telegramUserId: r.telegramUserId }], "request_decided", `Đơn ${o.code} đã huỷ nên không cần tài xế nữa. Xem đơn khác: ${appUrl()}/tai-xe`, o.id);
     }
     const reason = o.cancelReason ? `Lý do: ${o.cancelReason}` : "";
     await sendAll(

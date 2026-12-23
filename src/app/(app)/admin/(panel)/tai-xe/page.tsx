@@ -32,6 +32,7 @@ export default async function DriversPage() {
       status: schema.drivers.status,
       note: schema.drivers.note,
       zaloUserId: schema.drivers.zaloUserId,
+      telegramUserId: schema.drivers.telegramUserId,
       balance: sql<number>`coalesce(${ledger.balance}, 0)`,
     })
     .from(schema.drivers)
@@ -60,7 +61,7 @@ export default async function DriversPage() {
             <TableRow>
               <TableHead>Họ tên</TableHead>
               <TableHead>Số điện thoại</TableHead>
-              <TableHead className="hidden md:table-cell">Zalo</TableHead>
+              <TableHead className="hidden md:table-cell">Liên kết</TableHead>
               <TableHead className="text-right">Công nợ</TableHead>
               <TableHead>Trạng thái</TableHead>
               <TableHead className="w-12" />
@@ -84,11 +85,11 @@ export default async function DriversPage() {
                 </TableCell>
                 <TableCell className="tabular-nums">{formatPhone(d.phone)}</TableCell>
                 <TableCell className="hidden md:table-cell">
-                  {d.zaloUserId ? (
-                    <Badge variant="secondary">Đã liên kết</Badge>
-                  ) : (
-                    <span className="text-xs text-muted-foreground">Chưa liên kết</span>
-                  )}
+                  <span className="flex flex-wrap gap-1">
+                    {d.telegramUserId && <Badge variant="secondary">Telegram</Badge>}
+                    {d.zaloUserId && <Badge variant="secondary">Zalo</Badge>}
+                    {!d.telegramUserId && !d.zaloUserId && <span className="text-xs text-muted-foreground">Chưa liên kết</span>}
+                  </span>
                 </TableCell>
                 <TableCell className="text-right tabular-nums">
                   <Link href={`/admin/tai-xe/${d.id}`} className="hover:underline">

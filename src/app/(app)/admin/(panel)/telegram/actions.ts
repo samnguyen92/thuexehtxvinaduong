@@ -64,6 +64,15 @@ export async function newGroupCode(): Promise<ActionResult> {
   return done("Đã tạo mã liên kết");
 }
 
+export async function newDriverGroupCode(): Promise<ActionResult> {
+  await requireAdmin();
+  const { botToken } = await getTelegram();
+  await createTelegramCode("DRIVER_GROUP");
+  // Bot kết nối từ trước chưa có menu lệnh của tài xế.
+  if (botToken) await setCommands(botToken).catch(() => {});
+  return done("Đã tạo mã liên kết nhóm tài xế");
+}
+
 export async function newMyLink(): Promise<ActionResult> {
   const admin = await requireAdmin();
   await createTelegramCode("ADMIN", admin.id);

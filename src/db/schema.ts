@@ -67,7 +67,9 @@ export type ChatRole = "user" | "bot" | "staff" | "system";
 export type DocumentSource = "file" | "url" | "text";
 export type ZaloTarget = "ORDER" | "DRIVER" | "ADMIN";
 export type TelegramEvent = "order_new" | "order_progress" | "no_driver" | "driver_request" | "chat" | "payment";
-export type TelegramRef = "request" | "chat";
+export type TelegramRef = "request" | "chat" | "order";
+/** STAFF: nhóm điều hành của nhân viên HTX · DRIVER: nhóm tài xế nhận đơn mới. */
+export type TelegramGroupKind = "STAFF" | "DRIVER";
 export type RefundAccount = { bankBin: string; bankName: string; accountNumber: string; accountName: string };
 
 // ---------- Quản trị ----------
@@ -138,6 +140,9 @@ export const drivers = pgTable("drivers", {
   fullName: text().notNull(),
   phone: text().notNull().unique(),
   zaloUserId: text().unique(),
+  /** Telegram của tài xế (chia sẻ số điện thoại với bot) để xin nhận đơn và nhận tin riêng. */
+  telegramUserId: text().unique(),
+  telegramName: text(),
   licenseNumber: text(), // số GPLX
   status: activeStatus().notNull().default("ACTIVE"),
   /** Mã đăng nhập trang tài xế (bcrypt). Admin cấp. */
@@ -443,16 +448,16 @@ export const zaloMessages = pgTable(
 
 // ---------- Telegram ----------
 
-/** Mã dùng một lần: GROUP để liên kết nhóm nhận báo, ADMIN để gắn Telegram với tài khoản quản trị (targetId). */
+/** Mã dùng một lần: GROUP để liên kết nhóm điều hành, DRIVER_GROUP: nhóm tài xế, ADMIN để gắn Telegram với tài khoản quản trị (targetId). */
 export const telegramLinkCodes = pgTable("telegram_link_codes", {
   code: text().primaryKey(),
-  kind: text().$type<"GROUP" | "ADMIN">().notNull(),
+  kind: text().$type<"GROUP" | "DRIVER_GROUP" | "ADMIN">().notNull(),
   targetId: uuid(),
   expiresAt: timestamp({ withTimezone: true }).notNull(),
   createdAt: createdAt(),
 });
 
-/** Nhóm Telegram của nhân viên HTX nhận báo việc. */
+/** Nhóm Telegram đã liên kết: nhóm điều hành của nhân viên hoặc nhóm tài xế. */
 export const telegramGroups = pgTable(
   "telegram_groups",
   {
@@ -461,7 +466,8 @@ export const telegramGroups = pgTable(
     /** Chủ đề trong nhóm dạng diễn đàn; chuỗi rỗng nếu không có. */
     threadId: text().notNull().default(""),
     title: text().notNull(),
-    /** Loại tin nhóm muốn nhận. */
+    kind: text().$type<TelegramGroupKind>().notNull().default("STAFF"),
+    /** Loại tin nhóm điều hành muốn nhận. Nhóm tài xế không dùng. */
     events: jsonb().$type<TelegramEvent[]>().notNull(),
     enabled: boolean().notNull().default(true),
     lastSentAt: timestamp({ withTimezone: true }),
@@ -481,11 +487,11 @@ export const telegramMessages = pgTable(
       .references(() => telegramGroups.id, { onDelete: "cascade" }),
     chatId: text().notNull(),
     messageId: integer().notNull(),
-    /** Việc của tin: yêu cầu nhận đơn (driver_requests) hoặc hội thoại (chat_conversations). */
+    /** Việc của tin: yêu cầu nhận đơn (driver_requests), hội thoại (chat_conversations) hoặc đơn (orders). */
     refType: text().$type<TelegramRef>().notNull(),
     refId: uuid().notNull(),
     html: text().notNull(),
-    /** Đường dẫn trong trang quản trị của nút mở. */
+    /** Đường dẫn trên website của nút mở. */
     path: text().notNull(),
     state: text().notNull().default("open"),
     createdAt: createdAt(),
@@ -575,7 +581,7 @@ export const documentChunks = pgTable(
   (t) => [index("document_chunks_document").on(t.documentId)],
 );
 
-/** Tài xế nhắn "NHAN <mã đơn>" vào OA xin nhận đơn; admin duyệt rồi đơn mới được gán. */
+/** Tài xế xin nhận đơn: nhắn "NHAN <mã đơn>" vào Zalo OA hoặc bấm Nhận đơn trên Telegram; admin duyệt rồi đơn mới được gán. */
 export const driverRequests = pgTable(
   "driver_requests",
   {
@@ -583,17 +589,24 @@ export const driverRequests = pgTable(
     orderId: uuid()
       .notNull()
       .references(() => orders.id, { onDelete: "cascade" }),
-    zaloUserId: text().notNull(),
-    /** Tài xế HTX đã liên kết Zalo; trống nếu là người chưa có tài khoản. */
+    /** Nơi gửi yêu cầu: đúng một trong hai kênh. */
+    zaloUserId: text(),
+    telegramUserId: text(),
+    /** Tài xế HTX đã liên kết; trống nếu là người chưa có tài khoản. */
     driverId: uuid().references(() => drivers.id),
-    /** Họ tên, SĐT, biển số, loại xe do người chưa có tài khoản nhắn. Chưa được HTX kiểm tra. */
+    /** Họ tên, SĐT, biển số, loại xe do người chưa có tài khoản gửi. Chưa được HTX kiểm tra. */
     info: text(),
     /** CLOSED: đơn đã giao tài xế khác hoặc đã huỷ. */
     status: text().$type<DriverRequestStatus>().notNull().default("PENDING"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [uniqueIndex("driver_requests_order_zalo").on(t.orderId, t.zaloUserId), index("driver_requests_zalo").on(t.zaloUserId, t.status)],
+  (t) => [
+    uniqueIndex("driver_requests_order_zalo").on(t.orderId, t.zaloUserId),
+    index("driver_requests_zalo").on(t.zaloUserId, t.status),
+    uniqueIndex("driver_requests_order_telegram").on(t.orderId, t.telegramUserId),
+    index("driver_requests_telegram").on(t.telegramUserId, t.status),
+  ],
 );
 
 // ---------- Quan hệ (cho db.query ... with) ----------

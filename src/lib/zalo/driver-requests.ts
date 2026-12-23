@@ -1,14 +1,11 @@
 import "server-only";
-import { and, desc, eq, gt, sql } from "drizzle-orm";
+import { and, eq, gt } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { loadOrder } from "@/lib/orders";
+import { openDriverRequest } from "@/lib/driver-requests";
 import { normalizePhone } from "@/lib/phone";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
 import { deliver, notifyDriverRequest } from "./notify";
-
-/** Số đơn một Zalo được xin nhận cùng lúc (chống spam admin). */
-const MAX_PENDING = 5;
 
 const appUrl = () => process.env.APP_URL ?? "";
 const ASK_INFO = "Vui lòng nhắn trong MỘT tin: họ tên, số điện thoại, biển số, loại xe.\nVí dụ: Nguyễn Văn A, 0901234567, 51H-123.45, xe 7 chỗ";
@@ -38,48 +35,31 @@ export async function handleDriverRequest(m: {
 
   const code = m.plainText.match(/^NHAN\s+(?:DON\s+|CHUYEN\s+)?(TX\d{9,})\b/)?.[1];
   if (code) {
-    if (m.driver?.status === "SUSPENDED") {
+    const res = await openDriverRequest({ zaloUserId: m.userId }, m.driver, { code });
+    if (res.state === "suspended") {
       await reply("Tài khoản tài xế của bạn đang tạm khoá. Vui lòng liên hệ admin HTX.");
       return true;
     }
-    const order = await loadOrder({ code });
-    if (!order || order.status !== "PENDING_DRIVER" || order.pickupTime <= new Date()) {
+    if (res.state === "gone") {
       await reply(`Đơn ${code} không còn chờ tài xế. Xem đơn khác: ${appUrl()}/tai-xe`);
       return true;
     }
-    const mine = await db.query.driverRequests.findMany({
-      where: eq(r.zaloUserId, m.userId),
-      orderBy: [desc(r.createdAt)],
-      with: { order: { columns: { status: true } } },
-    });
-    const existing = mine.find((q) => q.orderId === order.id);
-    if (existing?.status === "REJECTED") {
-      await reply(`HTX chưa xác nhận bạn cho đơn ${code}. Cần trao đổi thêm, bạn nhắn tại đây.`, order.id);
+    if (res.state === "rejected") {
+      await reply(`HTX chưa xác nhận bạn cho đơn ${code}. Cần trao đổi thêm, bạn nhắn tại đây.`, res.order.id);
       return true;
     }
-    const open = mine.filter((q) => q.status === "PENDING" && q.order.status === "PENDING_DRIVER" && q.orderId !== order.id);
-    if (open.length >= MAX_PENDING) {
-      await reply(`Bạn đang xin nhận ${open.length} đơn. Vui lòng chờ HTX trả lời trước khi đăng ký thêm.`);
+    if (res.state === "limit") {
+      await reply(`Bạn đang xin nhận ${res.open} đơn. Vui lòng chờ HTX trả lời trước khi đăng ký thêm.`);
       return true;
     }
-    // Đã gửi thông tin ở đơn trước thì không hỏi lại.
-    const info = m.driver ? null : (mine.find((q) => q.info)?.info ?? null);
-    const [row] = await db
-      .insert(r)
-      .values({ orderId: order.id, zaloUserId: m.userId, driverId: m.driver?.id ?? null, info })
-      .onConflictDoUpdate({
-        target: [r.orderId, r.zaloUserId],
-        set: { status: "PENDING", driverId: m.driver?.id ?? null, info, updatedAt: sql`now()` },
-      })
-      .returning({ id: r.id });
+    const { order } = res;
     const summary = `Đã ghi nhận bạn xin nhận đơn ${code}: ${order.originZone.name} → ${order.destinationZone.name}, ${formatDateTime(order.pickupTime)}.`;
-    if (!m.driver && !info) {
+    if (res.state === "need_info") {
       await reply(`${summary}\n${ASK_INFO}`, order.id);
       return true;
     }
     // Đã báo admin về yêu cầu này rồi thì không báo lại.
-    const alreadyNotified = existing?.status === "PENDING" && Boolean(existing.info || existing.driverId);
-    if (!alreadyNotified) notifyDriverRequest(row.id);
+    if (res.isNew) notifyDriverRequest(res.requestId);
     await reply(
       [
         summary,

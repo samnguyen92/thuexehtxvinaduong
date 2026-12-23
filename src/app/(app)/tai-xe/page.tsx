@@ -31,6 +31,8 @@ import { getSetting } from "@/lib/settings";
 import { getZalo, oaChatUrl, zaloReady } from "@/lib/zalo/client";
 import { ensureLinkCode } from "@/lib/zalo/link";
 import { ZALO_WINDOW_MS } from "@/lib/zalo/notify";
+import { getTelegram } from "@/lib/telegram/client";
+import { driverBotUrl } from "@/lib/telegram/link";
 
 export const metadata: Metadata = {
   title: "Đơn chờ tài xế",
@@ -75,7 +77,7 @@ export default async function DriverHome({ searchParams }: PageProps<"/tai-xe">)
     }),
   ]);
   // Liên kết Zalo để nhận báo đơn mới; nhắc khi sắp hết 7 ngày Zalo cho phép OA nhắn.
-  const zalo = await getZalo();
+  const [zalo, telegram] = await Promise.all([getZalo(), getTelegram()]);
   let zaloCard: { code: string; oaUrl: string } | null = null;
   let zaloExpiring = false;
   if (zaloReady(zalo)) {
@@ -135,6 +137,22 @@ export default async function DriverHome({ searchParams }: PageProps<"/tai-xe">)
       </header>
 
       <main className="mx-auto grid max-w-xl gap-3 px-4 py-4">
+        {telegram.botToken && !driver.telegramUserId && (
+          <div className="grid gap-3 rounded-xl border border-sky-200 bg-sky-50 p-4 text-sm">
+            <div>
+              <p className="font-medium text-sky-950">Nhận tin riêng qua Telegram</p>
+              <p className="text-sky-900/80">Bấm Start rồi chia sẻ số điện thoại. Bot nhắn khi HTX duyệt đơn, khách thanh toán và trước giờ đón.</p>
+            </div>
+            <Button
+              size="sm"
+              className="w-fit bg-sky-600 hover:bg-sky-700"
+              nativeButton={false}
+              render={<a href={driverBotUrl(telegram.botUsername)} target="_blank" rel="noopener" />}
+            >
+              Liên kết Telegram
+            </Button>
+          </div>
+        )}
         {zaloCard &&
           (zaloExpiring ? (
             <ZaloLinkCard code="DON" oaUrl={zaloCard.oaUrl} title="Nhắn OA để tiếp tục nhận đơn qua Zalo">
@@ -346,7 +364,7 @@ async function PublicDriverHome() {
   return (
     <PublicDriverShell>
       <p className="px-1 text-sm text-muted-foreground">
-        {orders.length} đơn đang chờ. Chọn đơn rồi nhắn Zalo HTX để xác nhận; tài xế có tài khoản đăng nhập để nhận ngay.
+        {orders.length} đơn đang chờ. Chọn đơn rồi nhắn HTX qua {contact.telegramUrl ? "Telegram hoặc Zalo" : "Zalo"} để xác nhận; tài xế có tài khoản đăng nhập để nhận ngay.
       </p>
       <PublicOrderList orders={orders} contact={contact} />
     </PublicDriverShell>

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowRight, CalendarClock, MessageCircle, Phone, Users } from "lucide-react";
+import { ArrowRight, CalendarClock, MessageCircle, Phone, Send, Users } from "lucide-react";
 import { toast } from "sonner";
 import { CopyButton } from "@/components/copy-button";
 import { Badge } from "@/components/ui/badge";
@@ -12,7 +12,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { formatVnd } from "@/lib/labels";
 import type { PublicOrder } from "@/lib/open-orders";
 
-type Contact = { oaUrl: string; hotline: string };
+type Contact = { oaUrl: string; hotline: string; telegramUrl: string };
 
 /** Danh sách đơn cho người chưa đăng nhập, lọc theo tuyến và hạng xe. */
 export function PublicOrderList({ orders, contact }: { orders: PublicOrder[]; contact: Contact }) {
@@ -94,6 +94,16 @@ export function PublicOrderCard({ order: o, contact }: { order: PublicOrder; con
           <p className="font-semibold text-emerald-700 tabular-nums">{formatVnd(o.driverNetIncome)}</p>
         </div>
       </div>
+      {contact.telegramUrl && (
+        <Button
+          size="lg"
+          className="h-11 w-full"
+          nativeButton={false}
+          render={<a href={`${contact.telegramUrl}${o.code}`} target="_blank" rel="noopener" />}
+        >
+          <Send /> Nhận qua Telegram
+        </Button>
+      )}
       <ZaloClaimDialog order={o} contact={contact} />
     </article>
   );
@@ -103,7 +113,7 @@ function ZaloClaimDialog({ order: o, contact }: { order: PublicOrder; contact: C
   const message = `NHAN ${o.code}`;
   return (
     <Dialog>
-      <DialogTrigger render={<Button size="lg" className="h-11 w-full" />}>
+      <DialogTrigger render={<Button size="lg" variant={contact.telegramUrl ? "outline" : "default"} className="h-11 w-full" />}>
         <MessageCircle /> Nhận qua Zalo
       </DialogTrigger>
       <DialogContent className="sm:max-w-sm">

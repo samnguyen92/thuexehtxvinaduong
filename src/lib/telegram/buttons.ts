@@ -1,7 +1,7 @@
 import type { Keyboard } from "./client";
 
 /**
- * Nút trong nhóm điều hành. callback_data của Telegram tối đa 64 byte nên hai mã UUID được rút gọn.
+ * Nút trong nhóm điều hành và nút Nhận đơn của tài xế. callback_data của Telegram tối đa 64 byte nên hai mã UUID được rút gọn.
  * Duyệt và Từ chối đều cần bấm hai lần để tránh bấm nhầm.
  */
 const pack = (uuid: string) => Buffer.from(uuid.replace(/-/g, ""), "hex").toString("base64url");
@@ -10,8 +10,8 @@ function unpack(s: string) {
   return h.length === 32 ? `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}` : null;
 }
 
-/** approve/reject: bước hỏi lại · assign/rejected: thực hiện · back: quay lại · take: tiếp nhận chat. */
-const CODES = { approve: "ra", assign: "rv", reject: "rj", rejected: "rx", back: "rb", take: "ct" } as const;
+/** approve/reject: bước hỏi lại · assign/rejected: thực hiện · back: quay lại · take: tiếp nhận chat · claim: tài xế xin nhận đơn. */
+const CODES = { approve: "ra", assign: "rv", reject: "rj", rejected: "rx", back: "rb", take: "ct", claim: "dn" } as const;
 type Action = keyof typeof CODES;
 
 const data = (a: Action, ...ids: string[]) => [CODES[a], ...ids.map(pack)].join(":");
@@ -39,3 +39,5 @@ export const vehicleButtons = (requestId: string, vehicles: { id: string; label:
 export const rejectButtons = (requestId: string): Keyboard => [[{ text: "❌ Chắc chắn từ chối", data: data("rejected", requestId) }, back(requestId)]];
 
 export const chatButtons = (conversationId: string): Keyboard => [[{ text: "✋ Tiếp nhận", data: data("take", conversationId) }]];
+
+export const claimButton = (orderId: string, text = "🙋 Nhận đơn") => ({ text, data: data("claim", orderId) });

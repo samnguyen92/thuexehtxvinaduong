@@ -4,6 +4,8 @@ import { db, schema } from "@/db";
 import { VEHICLE_LABELS } from "@/lib/labels";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime, timeAgo } from "@/lib/time";
+import { getTelegram } from "@/lib/telegram/client";
+import { driverClaimUrl } from "@/lib/telegram/link";
 import { getZalo, oaChatUrl } from "@/lib/zalo/client";
 
 /**
@@ -54,8 +56,8 @@ export async function getPublicOrder(code: string) {
   return /^TX\d{9,}$/.test(code) ? ((await queryPublic(code))[0] ?? null) : null;
 }
 
-/** Kênh liên hệ HTX để xác nhận nhận đơn. */
+/** Kênh liên hệ HTX để xác nhận nhận đơn. telegramUrl: nối thêm mã đơn vào cuối. */
 export async function claimContact() {
-  const [zalo, company] = await Promise.all([getZalo(), getSetting("company")]);
-  return { oaUrl: oaChatUrl(zalo, company.zaloOaUrl), hotline: company.hotline };
+  const [zalo, company, telegram] = await Promise.all([getZalo(), getSetting("company"), getTelegram()]);
+  return { telegramUrl: telegram.botToken ? driverClaimUrl(telegram.botUsername) : "", oaUrl: oaChatUrl(zalo, company.zaloOaUrl), hotline: company.hotline };
 }
