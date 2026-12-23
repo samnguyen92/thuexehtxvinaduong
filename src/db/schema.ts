@@ -2,6 +2,7 @@ import { relations, sql } from "drizzle-orm";
 import {
   boolean,
   check,
+  customType,
   index,
   integer,
   jsonb,
@@ -21,6 +22,8 @@ const updatedAt = () =>
     .notNull()
     .defaultNow()
     .$onUpdate(() => new Date());
+
+const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
 
 // ---------- Enums ----------
 
@@ -458,6 +461,21 @@ export const aiSessions = pgTable("ai_sessions", {
   /** Chi phí OpenRouter cộng dồn (USD). */
   costUsd: text().notNull().default("0"),
   updatedAt: updatedAt(),
+  createdAt: createdAt(),
+});
+
+// ---------- Hình ảnh ----------
+
+/** Ảnh tạo bằng AI trong quản trị. Đã nén (vài trăm KB) nên lưu thẳng trong cơ sở dữ liệu. */
+export const siteImages = pgTable("site_images", {
+  id: id(),
+  prompt: text().notNull(),
+  model: text().notNull(),
+  data: bytea().notNull(),
+  width: integer().notNull(),
+  height: integer().notNull(),
+  bytes: integer().notNull(),
+  costUsd: text().notNull().default("0"),
   createdAt: createdAt(),
 });
 

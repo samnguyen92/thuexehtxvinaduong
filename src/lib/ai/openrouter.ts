@@ -82,3 +82,32 @@ export async function chatTurn(
     costUsd: json.usage?.cost ?? 0,
   };
 }
+
+export type ImageRatio = "16:9" | "4:3" | "1:1" | "3:4";
+
+/** Tạo một ảnh từ lời mô tả. Trả về ảnh gốc của model, chưa nén. */
+export async function generateImage(apiKey: string, opts: { model: string; prompt: string; ratio: ImageRatio }): Promise<{ data: Buffer; costUsd: number }> {
+  const res = await fetch(`${BASE}/images`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+      "HTTP-Referer": process.env.APP_URL || "http://localhost:3000",
+      "X-Title": "Vinaduong Hinh Anh",
+    },
+    body: JSON.stringify({ model: opts.model, prompt: opts.prompt, aspect_ratio: opts.ratio, resolution: "2K", n: 1 }),
+    signal: AbortSignal.timeout(150_000),
+    cache: "no-store",
+  });
+  const json = (await res.json().catch(() => null)) as { error?: { message?: string }; data?: { b64_json?: string }[]; usage?: { cost?: number } } | null;
+  if (!res.ok || !json || json.error) {
+    const msg = json?.error?.message ?? `HTTP ${res.status}`;
+    if (res.status === 401) throw new OpenRouterError("API key OpenRouter không hợp lệ hoặc đã bị thu hồi", 401);
+    if (res.status === 402) throw new OpenRouterError("Tài khoản OpenRouter đã hết credit, vui lòng nạp thêm", 402);
+    if (/not available in your region/i.test(msg)) throw new OpenRouterError("OpenRouter không cho dùng model này từ khu vực của máy chủ", res.status);
+    throw new OpenRouterError(`OpenRouter: ${msg}`, res.status);
+  }
+  const b64 = json.data?.[0]?.b64_json;
+  if (!b64) throw new OpenRouterError("Model không trả về ảnh, hãy sửa lời mô tả rồi thử lại");
+  return { data: Buffer.from(b64, "base64"), costUsd: json.usage?.cost ?? 0 };
+}

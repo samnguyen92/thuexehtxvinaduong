@@ -120,6 +120,13 @@
       "when": 1798053568589,
       "tag": "0016_cam_nang",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798056785145,
+      "tag": "0017_hinh_anh",
+      "breakpoints": true
     }
   ]
 }
