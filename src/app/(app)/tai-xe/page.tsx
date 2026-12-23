@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { and, asc, desc, eq, gt, gte, inArray, or } from "drizzle-orm";
 import { ArrowRight, CalendarClock, FileText, LogOut, MapPin, Phone, StickyNote, Users } from "lucide-react";
 import { AutoRefresh } from "@/components/auto-refresh";
@@ -9,7 +8,7 @@ import { Countdown } from "@/components/countdown";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { db, schema } from "@/db";
-import { getCurrentDriver } from "@/lib/driver-auth";
+import { requireDriver } from "@/lib/driver-auth";
 import { ORDER_STATUS_LABELS, VEHICLE_LABELS, formatVnd, isBookableVehicle } from "@/lib/labels";
 import { expireOverdueOrders } from "@/lib/orders";
 import { formatPhone } from "@/lib/phone";
@@ -20,9 +19,6 @@ import { tripTimeText } from "@/components/site/trip-card";
 import { CancelEmptyTripButton, EmptyTripForm } from "./empty-trip-form";
 import { cn } from "@/lib/utils";
 import { driverLogout } from "./dang-nhap/actions";
-import { claimContact, listPublicOrders } from "@/lib/open-orders";
-import { PublicOrderList } from "./public-orders";
-import { PublicDriverShell } from "./public-shell";
 import { AdvanceButton, ClaimButton, WithdrawButton } from "./driver-controls";
 import { LEDGER_KIND_LABELS } from "@/lib/labels";
 import { driverLedger } from "@/lib/ledger";
@@ -36,20 +32,15 @@ import { driverBotUrl } from "@/lib/telegram/link";
 
 export const metadata: Metadata = {
   title: "Đơn chờ tài xế",
-  description: "Xem các đơn đang chờ tài xế của HTX Vinaduong.",
   robots: { index: false, follow: false },
 };
 
 const WITH = { originZone: true, destinationZone: true, customer: true, vehicle: true } as const;
 
+/** Chỉ tài xế đăng nhập mới xem được đơn đang chờ. */
 export default async function DriverHome({ searchParams }: PageProps<"/tai-xe">) {
-  const driver = await getCurrentDriver();
+  const driver = await requireDriver();
   const tabParam = (await searchParams).tab;
-  if (!driver) {
-    // Các mục riêng của tài xế (link trong tin Zalo) vẫn cần đăng nhập.
-    if (tabParam) redirect("/tai-xe/dang-nhap");
-    return <PublicDriverHome />;
-  }
   const tab = tabParam === "cua-toi" ? "mine" : tabParam === "cong-no" ? "ledger" : tabParam === "xe-rong" ? "empty" : "open";
   await expireOverdueOrders();
 
@@ -200,7 +191,7 @@ export default async function DriverHome({ searchParams }: PageProps<"/tai-xe">)
               {ledger.entries.length === 0 && <li className="py-6 text-center text-muted-foreground">Chưa có công nợ.</li>}
             </ul>
             <p className="text-xs text-muted-foreground">
-              Dấu + : bạn nợ thêm HTX (phí huỷ chuyến). Dấu − : HTX giữ hộ tiền chuyến hoặc bạn đã nộp tiền. Thắc mắc liên hệ admin HTX.
+              Dấu + : bạn nợ thêm HTX (phí HTX của đơn không cọc, phí huỷ chuyến). Dấu − : HTX giữ hộ tiền chuyến hoặc bạn đã nộp tiền. Thắc mắc liên hệ admin HTX.
             </p>
           </section>
         )}
@@ -336,7 +327,10 @@ export default async function DriverHome({ searchParams }: PageProps<"/tai-xe">)
                   </p>
                   <p>
                     {collect > 0 ? (
-                      <>Thu khách khi đi: <b className="tabular-nums">{formatVnd(collect)}</b></>
+                      <>
+                        Thu khách khi đi: <b className="tabular-nums">{formatVnd(collect)}</b>
+                        {o.paymentMode === "PAY_DRIVER" && <> (gồm phí HTX {formatVnd(o.platformFee)}, ghi vào công nợ khi xong chuyến)</>}
+                      </>
                     ) : (
                       <>Khách đã trả toàn bộ cho HTX. HTX thanh toán lại {formatVnd(o.driverNetIncome)} cho bạn.</>
                     )}
@@ -359,18 +353,6 @@ export default async function DriverHome({ searchParams }: PageProps<"/tai-xe">)
 }
 
 /** Chưa đăng nhập: xem đơn đang chờ, nhận đơn qua Zalo HTX. */
-async function PublicDriverHome() {
-  const [orders, contact] = await Promise.all([listPublicOrders(), claimContact()]);
-  return (
-    <PublicDriverShell>
-      <p className="px-1 text-sm text-muted-foreground">
-        {orders.length} đơn đang chờ. Chọn đơn rồi nhắn HTX qua {contact.telegramUrl ? "Telegram hoặc Zalo" : "Zalo"} để xác nhận; tài xế có tài khoản đăng nhập để nhận ngay.
-      </p>
-      <PublicOrderList orders={orders} contact={contact} />
-    </PublicDriverShell>
-  );
-}
-
 async function emptyTripData(driverId: string) {
   await expireEmptyTrips();
   const [zones, routes, trips, rules] = await Promise.all([

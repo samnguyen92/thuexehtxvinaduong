@@ -1,58 +1,59 @@
 import { Suspense } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { CarFront, Phone, Route, Search } from "lucide-react";
+import { Phone } from "lucide-react";
 import { dict, lp, type Locale } from "@/i18n";
+import { telHref } from "@/lib/phone";
 import { LangSwitch } from "./lang-switch";
+import { MobileMenu } from "./mobile-menu";
 
 export function SiteHeader({ hotline, lang }: { hotline: string; lang: Locale }) {
   const t = dict(lang).header;
+  const links = [
+    { href: lp(lang, "/#bang-gia"), label: t.prices },
+    { href: lp(lang, "/chuyen-xe"), label: t.trips },
+    { href: lp(lang, "/tra-cuu"), label: t.lookup },
+    { href: lp(lang, "/#hoi-dap"), label: t.faq },
+  ];
   return (
-    <header className="sticky top-0 z-40 border-b border-white/10 bg-brand-black/95 text-white backdrop-blur">
-      <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4">
+    <header className="sticky top-0 z-40 border-b border-white/10 bg-brand-black text-white">
+      <div className="mx-auto flex h-16 max-w-6xl items-center gap-2 px-4">
         <Link href={lp(lang, "/")} className="flex items-center gap-2.5">
-          <span className="grid size-9 place-items-center rounded-md bg-white">
-            <Image src="/brand/logo-256.png" alt="" width={30} height={28} />
+          <span className="grid size-10 place-items-center rounded-md bg-white">
+            <Image src="/brand/logo-256.png" alt="" width={34} height={31} priority />
           </span>
           <span className="leading-tight">
             <span className="block text-[10px] font-medium tracking-wider text-white/60">{t.company}</span>
-            <span className="block font-heading text-sm font-bold tracking-wide">VINADUONG</span>
+            <span className="block font-heading text-base font-bold tracking-wide">VINADUONG</span>
           </span>
         </Link>
-        <nav className="ml-auto flex items-center gap-1 text-sm">
-          <Link href={lp(lang, "/chuyen-xe")} className="flex items-center gap-1.5 rounded-md px-3 py-2 text-white/80 hover:bg-white/10 hover:text-white">
-            <Route className="size-4" />
-            <span className="hidden sm:inline">{t.trips}</span>
-          </Link>
-          <Link href={lp(lang, "/tra-cuu")} className="flex items-center gap-1.5 rounded-md px-3 py-2 text-white/80 hover:bg-white/10 hover:text-white">
-            <Search className="size-4" />
-            <span className="hidden sm:inline">{t.lookup}</span>
-          </Link>
-          <Link href="/tai-xe" className="hidden items-center gap-1.5 rounded-md px-3 py-2 text-white/80 hover:bg-white/10 hover:text-white md:flex">
-            <CarFront className="size-4" />
-            <span>{t.drivers}</span>
+        <nav className="ml-6 hidden items-center gap-1 text-sm font-medium lg:flex">
+          {links.map((l) => (
+            <Link key={l.href} href={l.href} className="rounded-md px-3 py-2 text-white/80 hover:bg-white/10 hover:text-white">
+              {l.label}
+            </Link>
+          ))}
+        </nav>
+        <div className="ml-auto flex items-center gap-1 text-sm">
+          <Link href="/tai-xe" className="hidden rounded-md px-3 py-2 text-white/70 hover:bg-white/10 hover:text-white lg:block">
+            {t.drivers}
           </Link>
           <Suspense>
             <LangSwitch lang={lang} />
           </Suspense>
           {hotline && (
             <a
-              href={`tel:${hotline.replace(/\s/g, "")}`}
-              className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-2 font-medium hover:bg-primary/90"
+              href={telHref(hotline)}
+              aria-label={`${t.call} ${hotline}`}
+              className="flex h-11 items-center gap-1.5 rounded-full bg-primary px-4 font-semibold text-primary-foreground hover:bg-primary/90"
             >
               <Phone className="size-4" />
-              <span className="hidden min-[400px]:inline">{hotline}</span>
+              <span className="hidden tabular-nums min-[400px]:inline">{hotline}</span>
             </a>
           )}
-        </nav>
+          <MobileMenu links={[{ href: lp(lang, "/#dat-xe"), label: t.book }, ...links, { href: "/tai-xe", label: t.drivers }]} hotline={hotline} label={t.menu} />
+        </div>
       </div>
-      {/* Điện thoại: hàng trên đã đầy, lối vào cho tài xế nằm ở dòng riêng. */}
-      <Link
-        href="/tai-xe"
-        className="flex items-center justify-center gap-1.5 border-t border-white/10 py-1.5 text-xs text-white/80 hover:text-white md:hidden"
-      >
-        <CarFront className="size-3.5" /> {dict(lang).footer.drivers}
-      </Link>
     </header>
   );
 }

@@ -54,6 +54,8 @@ export async function saveRules(_prev: ActionResult | undefined, fd: FormData): 
   const raw = strings(fd);
   const num = (k: string) => Number((raw[k] ?? "").replace(/[^\d.]/g, ""));
   const parsed = BookingRulesSchema.safeParse({
+    depositRequired: raw.depositRequired === "on",
+    bargaining: raw.bargaining === "on",
     feePercent: num("feePercent"),
     maxDiscount: num("maxDiscount"),
     paymentTimeoutMinutes: num("paymentTimeoutMinutes"),

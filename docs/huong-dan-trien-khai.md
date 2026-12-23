@@ -114,7 +114,7 @@ Không có cron thì việc huỷ vẫn chạy mỗi khi có người mở trang
 | `https://thuexe.vinaduong.com/api/health` | `{"ok":true,"db":"ok",...}` |
 | `https://thuexe.vinaduong.com/` | Trang đặt xe, bảng giá 6 tuyến |
 | `https://thuexe.vinaduong.com/admin` | Trang đăng nhập admin |
-| `https://thuexe.vinaduong.com/tai-xe` | Đơn chờ tài xế (xem không cần đăng nhập) |
+| `https://thuexe.vinaduong.com/tai-xe` | Trang đăng nhập tài xế |
 
 ## 8. Cấu hình trong trang admin
 
@@ -122,7 +122,7 @@ Không có cron thì việc huỷ vẫn chạy mỗi khi có người mở trang
 
 1. **Cài đặt → Thông tin công ty:** tên đầy đủ, mã số thuế, số giấy phép kinh doanh vận tải, địa chỉ, hotline, email, link Zalo OA.
 2. **Cài đặt → Tài khoản nhận tiền:** ngân hàng, số tài khoản, tên chủ tài khoản của HTX. Thiếu mục này khách không thấy mã VietQR.
-3. **Cài đặt → Luật đặt xe:** kiểm tra phí 10%, trả giá tối đa 200.000đ, hạn thanh toán 30 phút, huỷ miễn phí trước 24 giờ.
+3. **Cài đặt → Luật đặt xe:** kiểm tra phí 10%, trả giá tối đa 100.000đ (có công tắc **Cho khách trả giá**), hạn thanh toán 30 phút, huỷ miễn phí trước 24 giờ, công tắc **Khách phải đặt cọc**.
 4. **Vùng & bảng giá:** duyệt lại giá ước tính, sửa theo giá HTX muốn.
 5. **Xe:** nhập xe của HTX kèm biển số và **số phù hiệu** (in vào hợp đồng).
 6. **Tài xế:** nhập tài xế, đặt mã 6 số cho từng người, gửi cho họ link `https://thuexe.vinaduong.com/tai-xe`.

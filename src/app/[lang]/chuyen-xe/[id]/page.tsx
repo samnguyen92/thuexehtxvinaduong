@@ -8,7 +8,7 @@ import { db, schema } from "@/db";
 import { expireEmptyTrips, tripPickup } from "@/lib/empty-trips";
 import { dict, isLocale, lp, zoneName } from "@/i18n";
 import { VEHICLE_SEATS, formatVnd } from "@/lib/labels";
-import { priceBreakdown } from "@/lib/pricing";
+import { defaultPaymentMode, priceBreakdown } from "@/lib/pricing";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime, nowMs, toVnLocal } from "@/lib/time";
 import { EmptyTripBookForm } from "./book-form";
@@ -35,7 +35,7 @@ export default async function TripPage({ params }: PageProps<"/[lang]/chuyen-xe/
   if (!trip) notFound();
   const open = trip.status === "OPEN";
   const pickup = tripPickup(trip, rules.minLeadHours, nowMs());
-  const deposit = priceBreakdown(trip.price, rules.feePercent, "DEPOSIT").amountDue;
+  const deposit = priceBreakdown(trip.price, rules.feePercent, defaultPaymentMode(rules)).amountDue;
   const bookable = open && pickup !== null;
   const zoneAddress = (z: { name: string; defaultAddress: string | null }) => z.defaultAddress ?? `Trung tâm ${z.name}`;
 
@@ -71,6 +71,7 @@ export default async function TripPage({ params }: PageProps<"/[lang]/chuyen-xe/
         {bookable ? (
           <EmptyTripBookForm
             tripId={trip.id}
+            deposit={rules.depositRequired}
             pickupLocal={toVnLocal(pickup!)}
             seats={VEHICLE_SEATS[trip.vehicle.vehicleType]}
             pickupDefault={zoneAddress(trip.originZone)}

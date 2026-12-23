@@ -39,4 +39,4 @@ export async function consumeTelegramCode(kinds: CodeKind[], code: string) {
 export const DRIVER_START = "taixe";
 export const CLAIM_START = "nhan_";
 export const driverBotUrl = (botUsername: string) => `https://t.me/${botUsername}?start=${DRIVER_START}`;
-export const driverClaimUrl = (botUsername: string, orderCode = "") => `https://t.me/${botUsername}?start=${CLAIM_START}${orderCode}`;
+export const driverClaimUrl = (botUsername: string, orderCode: string) => `https://t.me/${botUsername}?start=${CLAIM_START}${orderCode}`;

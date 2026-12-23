@@ -34,6 +34,7 @@ export async function generateMetadata({ params }: LayoutProps<"/[lang]">): Prom
     metadataBase: new URL(process.env.APP_URL ?? "http://localhost:3000"),
     title: { default: t.meta.title, template: t.meta.template },
     description: t.meta.description,
+    openGraph: { type: "website", siteName: "HTX Vinaduong", locale: lang === "en" ? "en_US" : "vi_VN", title: t.meta.title, description: t.meta.description, images: ["/brand/og.png"] },
     icons: { icon: "/brand/logo-256.png", apple: "/brand/icon-192.png" },
     // Thẻ meta để Zalo xác thực tên miền (bắt buộc trước khi khai báo Webhook URL).
     ...(siteVerification ? { other: { "zalo-platform-site-verification": siteVerification } } : {}),
@@ -46,7 +47,7 @@ export default async function SiteLayout({ children, params }: LayoutProps<"/[la
   const [company, zalo, ai] = await Promise.all([getSetting("company"), getZalo(), getSetting("ai")]);
   const webChat = ai.webEnabled && Boolean(ai.apiKey);
   const oaUrl = oaChatUrl(zalo, company.zaloOaUrl);
-  const zaloChat = dict(lang).header.zaloChat;
+  const { header } = dict(lang);
   return (
     <html lang={lang} className={`${sans.variable} h-full antialiased`}>
       <body className="min-h-full">
@@ -63,13 +64,14 @@ export default async function SiteLayout({ children, params }: LayoutProps<"/[la
                   oaUrl={oaUrl}
                 />
               )}
-              {!webChat && oaUrl && (
+              {/* Góc phải dành cho khung chat AI khi bật; nút gọi luôn có ở đầu trang. */}
+              {oaUrl && (
                 <a
                   href={oaUrl}
                   target="_blank"
                   rel="noopener"
-                  aria-label={zaloChat}
-                  className="fixed right-4 bottom-4 z-30 flex h-12 items-center gap-2 rounded-full bg-sky-600 px-4 text-sm font-medium text-white shadow-lg hover:bg-sky-700"
+                  aria-label={header.zaloChat}
+                  className={`fixed bottom-4 z-30 flex h-12 items-center gap-2 rounded-full bg-sky-600 px-4 text-sm font-medium text-white shadow-lg hover:bg-sky-700 ${webChat ? "left-4" : "right-4"}`}
                 >
                   <MessageCircle className="size-5" /> Zalo
                 </a>

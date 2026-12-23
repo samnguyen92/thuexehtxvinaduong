@@ -1,13 +1,14 @@
 import { formatVnd } from "@/lib/labels";
+import { OFFER_STEP } from "@/lib/pricing";
 import type { Dict } from "./vi";
 
 /** English copy for the customer site. Keys mirror vi.ts. */
 export const en: Dict = {
   meta: {
-    title: "Long-distance car hire at fair prices · Vinaduong Transport Cooperative",
+    title: "Private cars with driver, fully licensed · Vinaduong Transport Cooperative",
     template: "%s · Vinaduong Car Hire",
     description:
-      "Book a private 4-seat or 7-seat car to Vung Tau, Phan Thiet, Da Lat, Can Tho, Tra Vinh and Can Gio. Name your own price, licensed drivers, e-contract for every trip.",
+      "Private 4-seat and 7-seat cars with driver from Ho Chi Minh City to Vung Tau, Phan Thiet, Da Lat, Can Tho, Tra Vinh and Can Gio. Licensed vehicles, clear contract, all-in fare.",
   },
   common: {
     copy: "Copy",
@@ -30,7 +31,12 @@ export const en: Dict = {
   header: {
     company: "TRANSPORT CO-OP",
     trips: "Scheduled trips",
-    drivers: "For drivers",
+    prices: "Fares",
+    faq: "FAQ",
+    book: "Book a car",
+    menu: "Open menu",
+    call: "Call us",
+    drivers: "Driver sign-in",
     zaloChat: "Chat with us on Zalo",
     lookup: "Find my booking",
     switchTo: "Tiếng Việt",
@@ -42,7 +48,7 @@ export const en: Dict = {
     address: "Address",
     policy: "Booking & cancellation policy",
     lookup: "Find my booking",
-    drivers: "For drivers: see waiting trips",
+    drivers: "Driver sign-in",
     tagline: "Licensed contract vehicles and an electronic transport contract for every trip.",
   },
   zalo: {
@@ -53,31 +59,84 @@ export const en: Dict = {
     openOa: "Open Zalo OA",
   },
   home: {
-    kicker: "VINADUONG CO-OP PRIVATE CARS",
-    title: "Long-distance car hire,",
-    titleAccent: "name your price",
-    mobileTagline: "Co-op drivers · licensed cars · e-contract.",
-    intro:
-      "Private 4-seat and 7-seat cars from Ho Chi Minh City to Vung Tau, Phan Thiet, Da Lat, Can Tho, Tra Vinh and Can Gio. Drivers belong to our transport cooperative, every car is licensed, and every trip comes with an electronic transport contract.",
-    perkPrice: (max: number) => `Fair price: offer up to ${formatVnd(max)} below the reference price`,
-    perkSimple: "Simple: no account needed, book in a minute",
-    perkLegal: "Fully licensed:",
-    taxCode: "Tax code",
-    bookTitle: "Book a car",
+    kicker: "PRIVATE CARS WITH DRIVER",
+    title: "Private long-distance cars,",
+    titleAccent: "fully licensed",
+    mobileTagline: "A registered transport cooperative. Door to door, one all-in fare.",
+    intro: "A whole 4-seat or 7-seat car with a driver, never shared. We are a registered transport cooperative with years of experience on long-distance routes.",
+    promises: (deposit: boolean) => [
+      "Cars carry the official contract-vehicle badge, with a transport contract for every trip",
+      "One all-in fare: fuel, tolls and driver included",
+      deposit ? "Booking is free; you pay a deposit only once a driver accepts" : "No deposit: pay the driver after the trip",
+    ],
+    bookTitle: "Book a car, see the fare now",
     noRoutes: "No routes are open yet. Please call our hotline to book.",
+    trustKicker: "WHY VINADUONG",
+    trustTitle: "Travel legally and know who is driving you",
+    trust: {
+      badge: {
+        title: "Badged vehicles",
+        text: "Contract cars in Vietnam must carry a badge issued by the authorities. The plate and badge number are in your contract, so you can check them before you get in.",
+      },
+      papers: {
+        title: "A registered cooperative",
+        text: "The cooperative signs the contract and is responsible to you. It is not a verbal deal with an unknown car.",
+      },
+      experience: {
+        title: (years: number) => (years > 0 ? `${years} ${years === 1 ? "year" : "years"} of experience` : "Years of experience"),
+        text: "Our drivers belong to the cooperative and know the long-distance routes from Ho Chi Minh City to the Mekong Delta, the south-east and Da Lat.",
+      },
+    },
+    taxCode: "Tax code",
+    license: "Transport licence",
     tripsTitle: "Scheduled trips",
-    tripsIntro: "Our drivers have already scheduled these trips. If the time suits you, booking secures your seat right away.",
+    tripsIntro: "Our drivers have already scheduled these trips. If the time suits you, booking secures the car right away.",
     seeAll: "See all",
     stepsTitle: "Book in 4 steps",
-    steps: [
-      { title: "Book & make an offer", text: "Choose the route, pickup time and car. Want it cheaper? Suggest your own price." },
-      { title: "A co-op driver accepts", text: "A driver who agrees to your price takes the trip. You see the plate and car model straight away." },
-      { title: "Pay a deposit or in full", text: "Scan the VietQR code to pay a deposit or the full fare to the cooperative's account." },
-      { title: "Get your contract & ride", text: "The e-contract and your driver's phone number arrive as soon as you pay." },
+    steps: (deposit: boolean, bargain: boolean) => [
+      { title: "Choose a route, see the fare", text: `Pick where, when and which car. The all-in fare shows at once${bargain ? "; want it cheaper? Make an offer" : ""}.` },
+      { title: "A co-op driver accepts", text: "A driver who agrees to the fare takes the trip. You see their name, plate and car model." },
+      deposit
+        ? { title: "Pay a deposit or in full", text: "Scan the VietQR code to pay a deposit or the full fare to the cooperative's account." }
+        : { title: "Get your contract", text: "The trip is confirmed at once, no deposit. You get an e-contract and the driver's phone number." },
+      deposit
+        ? { title: "Get your contract & ride", text: "The e-contract and your driver's phone number arrive as soon as you pay." }
+        : { title: "Pay after the trip", text: "Pay the driver directly when you arrive, exactly the agreed fare." },
     ],
-    priceTitle: (hub: string) => `Reference fares from ${hub}`,
+    priceTitle: (hub: string) => `Fares from ${hub}`,
     priceIntro: "One-way fare for the whole car, same price for the return direction. Fuel, tolls and driver included.",
     destination: "Destination",
+    bookRoute: "Book",
+    bookRouteTo: (zone: string) => `Book a car to ${zone}`,
+    fleetTitle: "Pick a car for your group",
+    fleet: {
+      "4_SEAT": { title: "4-seat car", fit: "Best for 1–3 passengers", text: "A compact, economical sedan or hatchback. With 4 people, travel light." },
+      "7_SEAT": { title: "7-seat car", fit: "Best for 4–6 passengers", text: "A roomy MPV or SUV for families and luggage. With all 7 seats taken, luggage space is limited." },
+    },
+    from: "from",
+    faqTitle: "Frequently asked questions",
+    faq: (r: { deposit: boolean; feePercent: number; freeCancelHours: number; minLeadHours: number }) => [
+      { q: "Is the car shared?", a: "No. You hire the whole car and the driver does not pick up other passengers." },
+      { q: "Are tolls and fuel included?", a: "Yes. The one-way fare includes fuel, tolls and the driver." },
+      { q: "Is it door to door?", a: "Yes. Enter your pickup and drop-off addresses when you book; the driver calls to agree on the exact spot." },
+      {
+        q: "Do I need to pay a deposit?",
+        a: r.deposit
+          ? `Yes, but only after a driver has accepted. Pay ${r.feePercent}% to the cooperative and the rest to the driver, or pay the full fare up front.`
+          : "No. The trip is confirmed when a driver accepts, and you pay the driver at the end.",
+      },
+      {
+        q: "Is there a cancellation fee?",
+        a: r.deposit
+          ? `Cancel ${r.freeCancelHours} hours or more before pickup for a full refund. Later than that, the cooperative keeps the deposit to compensate the driver.`
+          : "No. Cancel on your booking page, as early as you can so the driver can take another trip.",
+      },
+      { q: "How far ahead should I book?", a: `At least ${r.minLeadHours} hours before pickup. The earlier you book, the easier it is to find a driver.` },
+      { q: "How do I know the car is badged?", a: "The plate and badge number are in your transport contract. The badge is on the windscreen; check it before you get in." },
+    ],
+    ctaTitle: "Ready to go?",
+    ctaText: "Choose a route to see the fare. No account needed.",
+    ctaBook: "Book a car",
   },
   booking: {
     origin: "From",
@@ -92,11 +151,13 @@ export const en: Dict = {
     vehicleClass: "Car type",
     notRunning: "Not available",
     reference: "Reference fare (whole car)",
+    fixedFare: "Fare (whole car)",
+    includedFixed: "Tolls, fuel and driver included.",
     about: (km: string, duration: string) => `${km}about ${duration}`,
     offerLabel: "Your offer",
     offerHint: "(type a number or tap − +)",
-    decrease: "Lower by 50,000đ",
-    increase: "Raise by 50,000đ",
+    decrease: `Lower by ${formatVnd(OFFER_STEP)}`,
+    increase: `Raise by ${formatVnd(OFFER_STEP)}`,
     minPrice: (p: number) => `Lowest offer ${formatVnd(p)}`,
     maxPrice: (p: number) => `Highest offer ${formatVnd(p)}`,
     lowest: (p: number) => `Lowest offer ${formatVnd(p)}`,
@@ -115,8 +176,10 @@ export const en: Dict = {
     passengerCount: "Passengers",
     note: "Notes",
     notePlaceholder: "Luggage, children, stops...",
-    payInfo: (fee: number) =>
-      `Booking is free. Once a driver accepts, you pay a ${fee}% deposit or the full fare by VietQR to secure the trip, then receive your e-contract. See our`,
+    payInfo: (fee: number, deposit: boolean) =>
+      deposit
+        ? `Booking is free. Once a driver accepts, you pay a ${fee}% deposit or the full fare by VietQR to secure the trip, then receive your e-contract. See our`
+        : "No deposit needed. Your trip is confirmed when a driver accepts; you get an e-contract and pay the driver after the trip. See our",
     policyLink: "cancellation policy",
     submit: "Send booking request",
   },
@@ -126,14 +189,14 @@ export const en: Dict = {
     kicker: "BOOK AND GO",
     title: "Scheduled trips",
     intro:
-      "Our drivers have scheduled the trips below. Pick one that matches your route and time; booking secures it immediately with no waiting for a driver. Pay the deposit by VietQR as usual.",
+      "Our drivers have scheduled the trips below. Pick one that matches your route and time; booking secures it immediately with no waiting for a driver.",
     from: "From",
     to: "To",
     all: "All",
     filter: "Filter",
-    empty: (filtered: boolean) =>
-      `No trips${filtered ? " on this route" : ""} right now. You can still book at your own time and name your price.`,
-    bookOwn: "Book a car, name your price",
+    empty: (filtered: boolean, bargain: boolean) =>
+      `No trips${filtered ? " on this route" : ""} right now. You can still book at your own time${bargain ? " and name your price" : ""}.`,
+    bookOwn: (bargain: boolean) => (bargain ? "Book a car, name your price" : "Book a car at your time"),
     suggestedPrice: "Price",
     book: "Book",
   },
@@ -145,14 +208,17 @@ export const en: Dict = {
     driverNote: "Driver's note:",
     wholeCar: "whole car, one way",
     payTerms: (deposit: number) =>
-      `Pay the cooperative a deposit of ${formatVnd(deposit)} or the full fare; the rest goes to the driver. Electronic transport contract included.`,
+      deposit === 0
+        ? "No deposit: pay the driver after the trip. Electronic transport contract included."
+        : `Pay the cooperative a deposit of ${formatVnd(deposit)} or the full fare; the rest goes to the driver. Electronic transport contract included.`,
     closed: "This trip has already been booked or is closed.",
     seeOthers: "See other trips",
     addressHint: "A default address is filled in; edit it for door-to-door service.",
     noteOptional: "Notes (optional)",
     phone: "Phone number",
     submit: "Book this trip",
-    submitHint: "Booking is free. Next you choose to pay a deposit or the full fare by VietQR.",
+    submitHint: (deposit: boolean) =>
+      deposit ? "Booking is free. Next you choose to pay a deposit or the full fare by VietQR." : "No deposit needed. Your trip is confirmed as soon as you book.",
   },
   order: {
     metaTitle: "Your booking",
@@ -172,9 +238,9 @@ export const en: Dict = {
     searching: "Finding a co-op driver",
     searchingOtherText: (paid: number) =>
       `The previous driver can no longer take this trip. Your fare and the ${formatVnd(paid)} you paid stay the same; the trip is confirmed as soon as a new driver accepts. If you'd rather not wait, you can cancel for a full refund.`,
-    searchingText: "Your request has been sent to our drivers. When one accepts, this page shows the car and payment details.",
-    driversApplied: (n: number) => `${n} driver${n === 1 ? " has" : "s have"} applied and we are confirming. This page shows the car and payment details as soon as that is done.`,
-    waiting: (m: number) => `No driver has accepted at this price for ${m} minutes.`,
+    searchingText: "Your request has been sent to our drivers. When one accepts, this page shows the car and the next step.",
+    driversApplied: (n: number) => `${n} driver${n === 1 ? " has" : "s have"} applied and we are confirming. This page shows the car and the next step as soon as that is done.`,
+    waiting: (m: number, canRaise: boolean) => `No driver has accepted${canRaise ? " at this price" : ""} for ${m} minutes.${canRaise ? "" : " We are still looking for one."}`,
     driverAccepted: "A co-op driver has accepted",
     driver: "Driver",
     vehicle: "Car",
@@ -196,6 +262,7 @@ export const en: Dict = {
     confirmed: "Your trip is confirmed",
     paidHtx: "Paid to the cooperative",
     payDriver: "Pay the driver on the day",
+    noDeposit: "No deposit needed. Pay the driver at the end of the trip.",
     contract: "Transport contract (PDF, Vietnamese)",
     overpaid: "You paid too much",
     refunded: (amount: number, at: string | null) => `We refunded ${formatVnd(amount)}${at ? ` on ${at}` : ""}.`,

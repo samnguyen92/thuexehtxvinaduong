@@ -38,6 +38,7 @@ export const CHAT_STATUS_LABELS: Record<ChatStatus, string> = {
 export const PAYMENT_MODE_LABELS: Record<PaymentMode, string> = {
   DEPOSIT: "Đặt cọc",
   FULL: "Thanh toán toàn bộ",
+  PAY_DRIVER: "Trả tài xế, không cọc",
 };
 
 export const LEDGER_KIND_LABELS: Record<LedgerKind, string> = {

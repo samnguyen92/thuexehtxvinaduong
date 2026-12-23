@@ -9,6 +9,12 @@ export const CompanySchema = z.object({
   shortName: z.string().trim().default("HTX Vinaduong"),
   taxCode: z.string().trim().default(""),
   transportLicense: z.string().trim().default(""), // số giấy phép kinh doanh vận tải
+  /** Năm bắt đầu hoạt động, để trang chủ tính số năm kinh nghiệm. */
+  foundedYear: z
+    .string()
+    .trim()
+    .default("")
+    .refine((v) => !v || (/^\d{4}$/.test(v) && Number(v) >= 1950 && Number(v) <= new Date().getFullYear()), "Năm bắt đầu hoạt động không hợp lệ"),
   address: z.string().trim().default(""),
   hotline: z.string().trim().default(""),
   email: z.string().trim().default(""),
@@ -25,9 +31,13 @@ export const BankSchema = z.object({
 
 /** Luật đặt xe. Tiền tính bằng đồng. */
 export const BookingRulesSchema = z.object({
+  /** Bật: khách cọc (hoặc trả hết) mới chốt chuyến. Tắt: có tài xế là chốt, khách trả tài xế, phí HTX ghi vào công nợ. */
+  depositRequired: z.boolean().default(true),
   feePercent: z.number().int().min(0).max(50).default(10),
+  /** Cho khách trả giá. Tắt: khách đặt đúng giá bảng. Đọc qua maxDiscountOf(). */
+  bargaining: z.boolean().default(true),
   /** Khách được trả giá thấp hơn giá tham khảo tối đa bao nhiêu. */
-  maxDiscount: z.number().int().min(0).default(200_000),
+  maxDiscount: z.number().int().min(0).default(100_000),
   /** Hạn thanh toán sau khi tài xế nhận đơn (phút). */
   paymentTimeoutMinutes: z.number().int().min(5).default(30),
   /** Sau bao lâu chưa có tài xế thì nhắc khách tăng giá (phút). */

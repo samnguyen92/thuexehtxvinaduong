@@ -11,6 +11,7 @@ import { bookEmpty, type EmptyBookingState } from "./actions";
 
 export function EmptyTripBookForm({
   tripId,
+  deposit,
   pickupLocal,
   seats,
   pickupDefault,
@@ -19,6 +20,8 @@ export function EmptyTripBookForm({
   dropoffHint,
 }: {
   tripId: string;
+  /** Khách có phải đặt cọc không. */
+  deposit: boolean;
   /** Giờ đón (giờ VN) = giờ tài xế đăng. */
   pickupLocal: string;
   seats: number;
@@ -72,7 +75,7 @@ export function EmptyTripBookForm({
       <Button type="submit" size="lg" disabled={pending} className="h-12 text-base">
         {pending && <Loader2 className="animate-spin" />} {t.trip.submit}
       </Button>
-      <p className="text-center text-xs text-muted-foreground">{t.trip.submitHint}</p>
+      <p className="text-center text-xs text-muted-foreground">{t.trip.submitHint(deposit)}</p>
     </form>
   );
 }

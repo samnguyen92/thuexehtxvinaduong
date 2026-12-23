@@ -1,12 +1,13 @@
 import { formatVnd } from "@/lib/labels";
+import { OFFER_STEP } from "@/lib/pricing";
 
 /** Chữ hiển thị trên trang khách (tiếng Việt). Bản tiếng Anh ở en.ts phải có đủ các khoá này. */
 export const vi = {
   meta: {
-    title: "Thuê xe đường dài giá rẻ · HTX Vận tải Vinaduong",
+    title: "Thuê xe riêng có tài xế đi tỉnh, xe có phù hiệu · HTX Vinaduong",
     template: "%s · Thuê xe Vinaduong",
     description:
-      "Đặt xe 4 chỗ, 7 chỗ đi Vũng Tàu, Phan Thiết, Đà Lạt, Cần Thơ, Trà Vinh, Cần Giờ. Giá rẻ, tự trả giá, hợp đồng vận tải đầy đủ.",
+      "Bao xe 4 chỗ, 7 chỗ có tài xế từ TP.HCM đi Vũng Tàu, Phan Thiết, Đà Lạt, Cần Thơ, Trà Vinh, Cần Giờ. Xe có phù hiệu, hợp đồng rõ ràng, giá trọn gói.",
   },
   common: {
     copy: "Sao chép",
@@ -29,7 +30,12 @@ export const vi = {
   header: {
     company: "HTX VẬN TẢI",
     trips: "Chuyến có sẵn",
-    drivers: "Dành cho tài xế",
+    prices: "Bảng giá",
+    faq: "Hỏi đáp",
+    book: "Đặt xe",
+    menu: "Mở menu",
+    call: "Gọi HTX",
+    drivers: "Tài xế đăng nhập",
     zaloChat: "Chat Zalo với HTX",
     lookup: "Tra cứu đơn",
     switchTo: "English",
@@ -41,7 +47,7 @@ export const vi = {
     address: "Địa chỉ",
     policy: "Chính sách đặt xe & huỷ chuyến",
     lookup: "Tra cứu đơn",
-    drivers: "Dành cho tài xế: xem đơn đang chờ",
+    drivers: "Tài xế đăng nhập",
     tagline: "Xe hợp đồng có phù hiệu, hợp đồng vận chuyển điện tử cho mọi chuyến.",
   },
   zalo: {
@@ -52,31 +58,84 @@ export const vi = {
     openOa: "Mở Zalo OA",
   },
   home: {
-    kicker: "XE HỢP ĐỒNG HTX VINADUONG",
-    title: "Thuê xe đường dài giá rẻ,",
-    titleAccent: "tự trả giá",
-    mobileTagline: "Tài xế HTX · xe có phù hiệu · hợp đồng điện tử.",
-    intro:
-      "Xe 4 chỗ, 7 chỗ từ TP.HCM đi Vũng Tàu, Phan Thiết, Đà Lạt, Cần Thơ, Trà Vinh, Cần Giờ. Tài xế thuộc hợp tác xã, xe có phù hiệu, hợp đồng vận chuyển điện tử cho mọi chuyến.",
-    perkPrice: (max: number) => `Giá rẻ: đề xuất thấp hơn giá tham khảo tới ${formatVnd(max)}`,
-    perkSimple: "Đơn giản: không cần tài khoản, đặt trong 1 phút",
-    perkLegal: "Pháp lý đầy đủ:",
-    taxCode: "MST",
-    bookTitle: "Đặt xe",
+    kicker: "XE HỢP ĐỒNG CÓ TÀI XẾ",
+    title: "Thuê xe riêng đi tỉnh,",
+    titleAccent: "xe có phù hiệu",
+    mobileTagline: "HTX vận tải có giấy tờ rõ ràng, đón tận nơi, giá trọn gói.",
+    intro: "Bao trọn xe 4 chỗ, 7 chỗ có tài xế, không ghép khách. Hợp tác xã vận tải có giấy tờ rõ ràng và nhiều năm kinh nghiệm chạy đường dài.",
+    promises: (deposit: boolean) => [
+      "Xe có phù hiệu xe hợp đồng, có hợp đồng vận chuyển cho từng chuyến",
+      "Giá trọn gói đã gồm xăng, cầu đường, tài xế",
+      deposit ? "Đặt xe chưa mất tiền, có tài xế nhận mới cọc" : "Không cần đặt cọc, đi xong mới trả tài xế",
+    ],
+    bookTitle: "Đặt xe, xem giá ngay",
     noRoutes: "Hiện chưa mở tuyến nào. Vui lòng gọi hotline để đặt xe.",
+    trustKicker: "VÌ SAO CHỌN HTX VINADUONG",
+    trustTitle: "Đi xe hợp pháp, biết rõ ai chở mình",
+    trust: {
+      badge: {
+        title: "Xe có phù hiệu",
+        text: "Xe chạy hợp đồng phải có phù hiệu do cơ quan quản lý cấp. Biển số và số phù hiệu ghi trong hợp đồng để bạn đối chiếu khi lên xe.",
+      },
+      papers: {
+        title: "HTX giấy tờ rõ ràng",
+        text: "Hợp tác xã là bên ký hợp đồng và chịu trách nhiệm với bạn, không phải giao kèo miệng với xe ngoài.",
+      },
+      experience: {
+        title: (years: number) => (years > 0 ? `${years} năm kinh nghiệm` : "Nhiều năm kinh nghiệm"),
+        text: "Tài xế thuộc hợp tác xã, quen đường dài và các tuyến từ TP.HCM đi miền Tây, miền Đông, Đà Lạt.",
+      },
+    },
+    taxCode: "Mã số thuế",
+    license: "Giấy phép vận tải",
     tripsTitle: "Chuyến có sẵn",
     tripsIntro: "Tài xế HTX đã lên lịch. Hợp giờ thì đặt là giữ chỗ ngay.",
     seeAll: "Xem tất cả",
     stepsTitle: "Đặt xe trong 4 bước",
-    steps: [
-      { title: "Đặt xe & trả giá", text: "Chọn tuyến, giờ đón, hạng xe. Muốn rẻ hơn thì tự đề xuất giá." },
-      { title: "Tài xế HTX nhận đơn", text: "Tài xế HTX đồng ý giá thì nhận chuyến. Bạn thấy biển số, dòng xe ngay." },
-      { title: "Cọc hoặc trả trước", text: "Quét VietQR để cọc hoặc thanh toán toàn bộ vào tài khoản HTX." },
-      { title: "Nhận hợp đồng & lên xe", text: "Hợp đồng vận chuyển điện tử và số điện thoại tài xế gửi ngay sau khi cọc." },
+    steps: (deposit: boolean, bargain: boolean) => [
+      { title: "Chọn tuyến, xem giá", text: `Chọn điểm đi, điểm đến, giờ đón. Giá trọn gói hiện ngay${bargain ? ", muốn rẻ hơn thì tự đề xuất" : ""}.` },
+      { title: "Tài xế HTX nhận đơn", text: "Tài xế rảnh giờ đó nhận chuyến. Bạn thấy tên tài xế, biển số và dòng xe." },
+      deposit
+        ? { title: "Cọc hoặc trả trước", text: "Quét VietQR để cọc hoặc thanh toán toàn bộ vào tài khoản HTX." }
+        : { title: "Nhận hợp đồng", text: "Chuyến chốt ngay, không cần cọc. Có hợp đồng điện tử và số điện thoại tài xế." },
+      deposit
+        ? { title: "Nhận hợp đồng, lên xe", text: "Có hợp đồng điện tử và số điện thoại tài xế ngay sau khi cọc." }
+        : { title: "Đi xong mới trả tiền", text: "Trả trực tiếp cho tài xế khi kết thúc chuyến, đúng giá đã chốt." },
     ],
-    priceTitle: (hub: string) => `Bảng giá tham khảo từ ${hub}`,
-    priceIntro: "Giá trọn gói một chiều, cùng giá cho chiều ngược lại. Đã gồm xăng, cầu đường, tài xế.",
+    priceTitle: (hub: string) => `Bảng giá từ ${hub}`,
+    priceIntro: "Giá trọn gói một chiều cho cả xe, cùng giá cho chiều ngược lại. Đã gồm xăng, cầu đường, tài xế.",
     destination: "Điểm đến",
+    bookRoute: "Đặt xe",
+    bookRouteTo: (zone: string) => `Đặt xe đi ${zone}`,
+    fleetTitle: "Chọn xe theo số người",
+    fleet: {
+      "4_SEAT": { title: "Xe 4 chỗ", fit: "Hợp nhất cho 1–3 khách", text: "Sedan hoặc hatchback, gọn và tiết kiệm. Đi 4 người thì nên mang ít hành lý." },
+      "7_SEAT": { title: "Xe 7 chỗ", fit: "Hợp nhất cho 4–6 khách", text: "MPV hoặc SUV, rộng cho gia đình và hành lý. Đi đủ 7 người thì khoang hành lý sẽ hẹp." },
+    },
+    from: "từ",
+    faqTitle: "Câu hỏi thường gặp",
+    faq: (r: { deposit: boolean; feePercent: number; freeCancelHours: number; minLeadHours: number }) => [
+      { q: "Có phải xe ghép không?", a: "Không. Bạn bao trọn cả xe, tài xế không đón thêm khách dọc đường." },
+      { q: "Giá đã gồm phí cầu đường và xăng chưa?", a: "Rồi. Giá trọn gói một chiều đã gồm xăng, phí cầu đường và tài xế." },
+      { q: "Có đón trả tận nhà không?", a: "Có. Bạn nhập địa chỉ đón và trả khi đặt, tài xế gọi hẹn điểm cụ thể trước giờ đón." },
+      {
+        q: "Có phải đặt cọc không?",
+        a: r.deposit
+          ? `Có, nhưng chỉ khi đã có tài xế nhận. Bạn cọc ${r.feePercent}% giá chuyến vào tài khoản HTX rồi trả phần còn lại cho tài xế, hoặc thanh toán toàn bộ trước.`
+          : "Không. Có tài xế nhận là chuyến được chốt, bạn trả tài xế khi kết thúc chuyến.",
+      },
+      {
+        q: "Huỷ chuyến có mất phí không?",
+        a: r.deposit
+          ? `Huỷ trước giờ đón từ ${r.freeCancelHours} giờ trở lên được hoàn toàn bộ. Huỷ muộn hơn thì HTX giữ tiền cọc để bù cho tài xế.`
+          : "Không mất phí. Bạn huỷ trên trang theo dõi đơn, càng sớm càng tốt để tài xế nhận chuyến khác.",
+      },
+      { q: "Cần đặt trước bao lâu?", a: `Đặt trước giờ đón ít nhất ${r.minLeadHours} giờ. Đặt càng sớm càng dễ có tài xế.` },
+      { q: "Làm sao biết xe có phù hiệu?", a: "Biển số và số phù hiệu ghi trong hợp đồng vận chuyển. Phù hiệu dán trên kính xe, bạn đối chiếu trước khi lên xe." },
+    ],
+    ctaTitle: "Sẵn sàng lên đường?",
+    ctaText: "Chọn tuyến để xem giá, không cần tạo tài khoản.",
+    ctaBook: "Đặt xe ngay",
   },
   booking: {
     origin: "Điểm đi",
@@ -91,11 +150,13 @@ export const vi = {
     vehicleClass: "Hạng xe",
     notRunning: "Chưa chạy",
     reference: "Giá tham khảo trọn gói",
+    fixedFare: "Giá trọn gói",
+    includedFixed: "Đã gồm phí cầu đường, xăng, tài xế.",
     about: (km: string, duration: string) => `${km}khoảng ${duration}`,
     offerLabel: "Giá bạn muốn trả",
     offerHint: "(gõ số hoặc bấm − +)",
-    decrease: "Giảm 50.000đ",
-    increase: "Tăng 50.000đ",
+    decrease: `Giảm ${formatVnd(OFFER_STEP)}`,
+    increase: `Tăng ${formatVnd(OFFER_STEP)}`,
     minPrice: (p: number) => `Giá thấp nhất ${formatVnd(p)}`,
     maxPrice: (p: number) => `Giá cao nhất ${formatVnd(p)}`,
     lowest: (p: number) => `Trả giá thấp nhất ${formatVnd(p)}`,
@@ -114,8 +175,10 @@ export const vi = {
     passengerCount: "Số khách",
     note: "Ghi chú",
     notePlaceholder: "Hành lý, trẻ em, điểm dừng...",
-    payInfo: (fee: number) =>
-      `Đặt xe chưa mất tiền. Khi có tài xế nhận, bạn chọn cọc ${fee}% hoặc thanh toán toàn bộ qua VietQR để giữ chuyến, rồi nhận hợp đồng vận chuyển điện tử. Xem`,
+    payInfo: (fee: number, deposit: boolean) =>
+      deposit
+        ? `Đặt xe chưa mất tiền. Khi có tài xế nhận, bạn chọn cọc ${fee}% hoặc thanh toán toàn bộ qua VietQR để giữ chuyến, rồi nhận hợp đồng vận chuyển điện tử. Xem`
+        : "Không cần đặt cọc. Có tài xế nhận là chuyến chốt, bạn nhận hợp đồng vận chuyển điện tử và trả tài xế khi xong chuyến. Xem",
     policyLink: "chính sách huỷ chuyến",
     submit: "Gửi yêu cầu đặt xe",
   },
@@ -125,14 +188,14 @@ export const vi = {
     kicker: "ĐẶT LÀ CÓ XE",
     title: "Chuyến có sẵn",
     intro:
-      "Tài xế HTX đã lên lịch các chuyến dưới đây. Chọn chuyến hợp tuyến và giờ, đặt là giữ chỗ ngay, không cần chờ tài xế nhận. Cọc qua VietQR như đặt xe thường.",
+      "Tài xế HTX đã lên lịch các chuyến dưới đây. Chọn chuyến hợp tuyến và giờ, đặt là giữ chỗ ngay, không cần chờ tài xế nhận.",
     from: "Từ",
     to: "Đến",
     all: "Tất cả",
     filter: "Lọc",
-    empty: (filtered: boolean) =>
-      `Hiện chưa có chuyến${filtered ? " cho tuyến này" : ""}. Bạn vẫn có thể đặt xe theo giờ mình chọn và tự trả giá.`,
-    bookOwn: "Đặt xe, tự trả giá",
+    empty: (filtered: boolean, bargain: boolean) =>
+      `Hiện chưa có chuyến${filtered ? " cho tuyến này" : ""}. Bạn vẫn có thể đặt xe theo giờ mình chọn${bargain ? " và tự trả giá" : ""}.`,
+    bookOwn: (bargain: boolean): string => (bargain ? "Đặt xe, tự trả giá" : "Đặt xe theo giờ của bạn"),
     suggestedPrice: "Giá đề xuất",
     book: "Đặt chuyến",
   },
@@ -144,14 +207,17 @@ export const vi = {
     driverNote: "Tài xế ghi chú:",
     wholeCar: "trọn gói cả xe, một chiều",
     payTerms: (deposit: number) =>
-      `Cọc ${formatVnd(deposit)} hoặc trả toàn bộ cho HTX, phần còn lại trả tài xế. Có hợp đồng vận chuyển điện tử.`,
+      deposit === 0
+        ? "Không cần đặt cọc, trả tài xế khi xong chuyến. Có hợp đồng vận chuyển điện tử."
+        : `Cọc ${formatVnd(deposit)} hoặc trả toàn bộ cho HTX, phần còn lại trả tài xế. Có hợp đồng vận chuyển điện tử.`,
     closed: "Chuyến này đã có khách đặt hoặc đã đóng.",
     seeOthers: "Xem chuyến khác",
     addressHint: "Đã điền sẵn địa chỉ mặc định, sửa lại nếu muốn đón/trả tận nơi.",
     noteOptional: "Ghi chú (không bắt buộc)",
     phone: "Số điện thoại",
     submit: "Giữ chỗ chuyến này",
-    submitHint: "Giữ chỗ chưa mất tiền. Bước sau bạn chọn cọc hoặc thanh toán toàn bộ qua VietQR.",
+    submitHint: (deposit: boolean): string =>
+      deposit ? "Giữ chỗ chưa mất tiền. Bước sau bạn chọn cọc hoặc thanh toán toàn bộ qua VietQR." : "Không cần đặt cọc. Đặt xong là chuyến chốt ngay.",
   },
   order: {
     metaTitle: "Đơn đặt xe",
@@ -171,9 +237,9 @@ export const vi = {
     searching: "Đang tìm tài xế HTX",
     searchingOtherText: (paid: number) =>
       `Tài xế trước không chạy được chuyến này. Giá và ${formatVnd(paid)} bạn đã trả giữ nguyên; có tài xế mới là chuyến được xác nhận ngay. Nếu không muốn chờ, bạn có thể huỷ và được hoàn toàn bộ.`,
-    searchingText: "Đơn đã gửi tới tài xế HTX. Khi có người nhận, trang này hiện thông tin xe và mã thanh toán.",
-    driversApplied: (n: number) => `Có ${n} tài xế đăng ký, HTX đang xác nhận. Trang này sẽ hiện thông tin xe và mã thanh toán ngay khi xong.`,
-    waiting: (m: number) => `Đã ${m} phút chưa có tài xế nhận ở mức giá này.`,
+    searchingText: "Đơn đã gửi tới tài xế HTX. Khi có người nhận, trang này hiện thông tin xe và bước tiếp theo.",
+    driversApplied: (n: number) => `Có ${n} tài xế đăng ký, HTX đang xác nhận. Trang này sẽ hiện thông tin xe và bước tiếp theo ngay khi xong.`,
+    waiting: (m: number, canRaise: boolean) => `Đã ${m} phút chưa có tài xế nhận${canRaise ? " ở mức giá này" : ". HTX vẫn đang tìm tài xế cho bạn"}.`,
     driverAccepted: "Tài xế HTX đã nhận chuyến",
     driver: "Tài xế",
     vehicle: "Xe",
@@ -195,6 +261,7 @@ export const vi = {
     confirmed: "Đã xác nhận chuyến đi",
     paidHtx: "Đã thanh toán HTX",
     payDriver: "Trả tài xế khi đi",
+    noDeposit: "Không cần đặt cọc. Bạn trả tài xế khi kết thúc chuyến.",
     contract: "Hợp đồng vận chuyển (PDF)",
     overpaid: "Bạn đã chuyển dư",
     refunded: (amount: number, at: string | null) => `HTX đã hoàn ${formatVnd(amount)}${at ? ` lúc ${at}` : ""}.`,

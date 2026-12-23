@@ -40,7 +40,9 @@ export async function driverLogin(_prev: DriverLoginState, fd: FormData): Promis
 
   await db.update(schema.drivers).set({ pinFailures: 0, pinLockedUntil: null }).where(eq(schema.drivers.id, driver.id));
   await createDriverSession(driver.id);
-  redirect("/tai-xe");
+  // Mở từ link một đơn: đăng nhập xong tới đúng đơn đó.
+  const order = String(fd.get("order") ?? "");
+  redirect(/^TX\d{9,}$/.test(order) ? `/tai-xe#${order}` : "/tai-xe");
 }
 
 export async function driverLogout() {

@@ -9,11 +9,11 @@ App tự nhắn qua Zalo OA riêng của app đặt xe (không dùng chung OA ch
 | Tài xế của chuyến | Có khách đặt chuyến mình đã đăng, khách đã thanh toán (kèm SĐT khách), nhắc chuyến, chuyến bị huỷ, xác nhận bỏ chuyến (kèm phí huỷ) |
 | Admin đã liên kết | Đơn mới, có tài xế nhận, đơn chờ lâu chưa có tài xế, tài xế bỏ chuyến, khách/hệ thống huỷ đơn, khách gửi tài khoản nhận hoàn tiền, khách chuyển thiếu/dư, tiền vào chưa rõ đơn, khách cần nhân viên (AI báo) |
 
-Tài xế nhắn **DON** vào OA để xem các đơn đang chờ.
+Tài xế đã liên kết Zalo nhắn **DON** vào OA để xem các đơn đang chờ.
 
 ## Tài xế xin nhận đơn qua Zalo
 
-1. Tài xế (không cần tài khoản) xem đơn ở `/tai-xe`, bấm **Nhận qua Zalo** và gửi `NHAN TX...` vào OA.
+1. HTX gửi mã đơn cho tài xế; tài xế nhắn `NHAN TX...` vào OA. Trang `/tai-xe` chỉ dành cho tài xế đã đăng nhập.
 2. Người chưa có tài khoản được hỏi họ tên, SĐT, biển số, loại xe. Đủ SĐT thì admin nhận tin Zalo kèm link đơn.
 3. Admin mở chi tiết đơn → **Tài xế đăng ký** → **Duyệt** (chọn tài xế, xe) hoặc **Từ chối**. Tài xế mới phải được thêm ở mục Tài xế và Xe trước. Chỉ chọn **Gắn Zalo này với tài xế** sau khi đã gọi kiểm tra đúng người.
 4. Khách nhận link thanh toán, tài xế được duyệt và những người không được chọn đều nhận tin.

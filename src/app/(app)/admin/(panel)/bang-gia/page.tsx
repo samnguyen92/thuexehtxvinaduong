@@ -44,7 +44,7 @@ export default async function PricingPage() {
     <>
       <PageHeader
         title="Vùng & bảng giá"
-        description="Giá tham khảo trọn gói một chiều. Khách được trả giá thấp hơn trong giới hạn ở mục Cài đặt."
+        description="Giá tham khảo trọn gói một chiều. Bật, tắt và giới hạn trả giá ở mục Cài đặt."
         actions={
           <RouteDialog
             zones={zoneOptions}

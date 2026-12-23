@@ -4,7 +4,7 @@ import { and, asc, eq, gt, inArray, lt, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { VEHICLE_SEATS, isBookableVehicle } from "./labels";
 import { findClash, logEvent, nextOrderCode, type Result } from "./orders";
-import { priceBreakdown } from "./pricing";
+import { defaultPaymentMode, priceBreakdown } from "./pricing";
 import { getSetting } from "./settings";
 import { formatDateTime } from "./time";
 import { notifyEmptyTripBooked } from "./zalo/notify";
@@ -209,13 +209,16 @@ export async function bookEmptyTrip(input: BookEmptyTripInput): Promise<Result<{
       .returning({ id: schema.customers.id });
     const code = await nextOrderCode(tx);
     const assignedAt = new Date(now);
+    const paymentMode = defaultPaymentMode(rules);
+    // Không cần cọc thì giữ chỗ là chốt luôn.
+    const status = paymentMode === "PAY_DRIVER" ? ("CONFIRMED" as const) : ("DRIVER_ASSIGNED" as const);
     const [order] = await tx
       .insert(schema.orders)
       .values({
         code,
         trackingToken: token,
         source: input.source,
-        status: "DRIVER_ASSIGNED",
+        status,
         customerId: customer.id,
         driverId: trip.driverId,
         vehicleId: trip.vehicleId,
@@ -230,10 +233,12 @@ export async function bookEmptyTrip(input: BookEmptyTripInput): Promise<Result<{
         referencePrice: trip.referencePrice,
         totalPrice: trip.price,
         feePercent: rules.feePercent,
-        paymentMode: "DEPOSIT",
-        ...priceBreakdown(trip.price, rules.feePercent, "DEPOSIT"),
+        paymentMode,
+        ...priceBreakdown(trip.price, rules.feePercent, paymentMode),
         assignedAt,
-        paymentDeadline: new Date(now + rules.paymentTimeoutMinutes * 60_000),
+        ...(status === "CONFIRMED"
+          ? { confirmedAt: assignedAt, contractNumber: `HD${code}` }
+          : { paymentDeadline: new Date(now + rules.paymentTimeoutMinutes * 60_000) }),
         ipHash: input.ipHash,
         zaloUserId: input.zaloUserId ?? null,
         locale: input.locale ?? "vi",
@@ -245,7 +250,7 @@ export async function bookEmptyTrip(input: BookEmptyTripInput): Promise<Result<{
       orderId: order.id,
       type: "created",
       actor: input.source === "ADMIN" ? "ADMIN" : "CUSTOMER",
-      toStatus: "DRIVER_ASSIGNED",
+      toStatus: status,
       data: { emptyTrip: true, referencePrice: trip.referencePrice, offeredPrice: trip.price },
     });
     return { ok: true, code, orderId: order.id };

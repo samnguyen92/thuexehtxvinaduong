@@ -22,6 +22,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import type { RefundAccount } from "@/db/schema";
 import { BANKS } from "@/lib/banks";
 import { useLang, useT } from "@/i18n/client";
+import { OFFER_STEP } from "@/lib/pricing";
 import { customerCancel, customerChoosePayment, customerRaisePrice, customerRefundAccount } from "./actions";
 
 function useAction() {
@@ -42,17 +43,20 @@ export function RaisePrice({
   token,
   current,
   reference,
+  bargain,
 }: {
   code: string;
   token: string;
   current: number;
   reference: number;
+  /** Tắt trả giá: chỉ tăng được tới giá tham khảo. */
+  bargain: boolean;
 }) {
   const [pending, run] = useAction();
   const t = useT().controls;
-  const options = [50_000, 100_000, 200_000]
-    .map((d) => current + d)
-    .filter((p) => p <= Math.max(reference, current + 50_000));
+  const options = [1, 2, 3]
+    .map((n) => current + n * OFFER_STEP)
+    .filter((p) => p <= (bargain ? Math.max(reference, current + OFFER_STEP) : reference));
   if (current < reference && !options.includes(reference)) options.push(reference);
   return (
     <div className="grid gap-2">

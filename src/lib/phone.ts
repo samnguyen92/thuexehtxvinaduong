@@ -9,3 +9,6 @@ export function normalizePhone(input: string): string | null {
 export function formatPhone(p: string) {
   return p.length === 10 ? `${p.slice(0, 4)} ${p.slice(4, 7)} ${p.slice(7)}` : p;
 }
+
+/** Link gọi điện: bỏ dấu cách, chấm, gạch trong số. */
+export const telHref = (phone: string) => `tel:${phone.replace(/[^\d+]/g, "")}`;

@@ -61,6 +61,7 @@ function ContractDoc({
   const v = order.vehicle;
   const d = order.driver;
   const remaining = order.totalPrice - order.amountPaid;
+  const noDeposit = order.paymentMode === "PAY_DRIVER";
   const signedAt = order.confirmedAt ?? new Date();
   return (
     <Document title={`Hợp đồng vận chuyển ${order.contractNumber ?? order.code}`} author={company.name} language="vi">
@@ -106,14 +107,20 @@ function ContractDoc({
         <Text style={s.h}>Điều 3. Giá cước và thanh toán</Text>
         <Line label="Giá trọn gói" value={`${formatVnd(order.totalPrice)} (đã gồm nhiên liệu, phí đường bộ, lái xe)`} />
         <Line label="Hình thức" value={PAYMENT_MODE_LABELS[order.paymentMode]} />
-        <Line label="Bên B đã thanh toán" value={`${formatVnd(order.amountPaid)} cho Bên A (chuyển khoản)`} />
+        <Line label="Bên B đã thanh toán" value={noDeposit && order.amountPaid === 0 ? "Chưa thanh toán (không yêu cầu đặt cọc)" : `${formatVnd(order.amountPaid)} cho Bên A (chuyển khoản)`} />
         <Line label="Còn lại" value={remaining > 0 ? `${formatVnd(remaining)} – Bên B trả trực tiếp cho lái xe khi kết thúc chuyến` : "Không"} />
 
         <Text style={s.h}>Điều 4. Huỷ chuyến</Text>
+        {noDeposit ? (
+          <Text style={s.bullet}>– Bên B huỷ trước giờ đón: không mất phí, báo sớm nhất có thể để Bên A sắp xếp lại xe.</Text>
+        ) : (
+          <>
         <Text style={s.bullet}>– Bên B huỷ trước giờ đón từ {rules.freeCancelHours} giờ trở lên: Bên A hoàn lại toàn bộ số tiền đã thanh toán.</Text>
         <Text style={s.bullet}>
           – Bên B huỷ trong vòng {rules.freeCancelHours} giờ trước giờ đón: Bên A giữ khoản cọc bằng {order.feePercent}% giá cước ({formatVnd(order.platformFee)}), hoàn phần Bên B đã trả vượt khoản này.
         </Text>
+          </>
+        )}
         <Text style={s.bullet}>
           – Lái xe không thực hiện được chuyến: Bên A bố trí xe và lái xe khác, giữ nguyên giá cước; nếu Bên B không đồng ý thì Bên A hoàn toàn bộ số tiền đã thanh toán.
         </Text>
@@ -125,7 +132,7 @@ function ContractDoc({
         <Text style={s.bullet}>– Tranh chấp được giải quyết bằng thương lượng; không thương lượng được thì theo quy định của pháp luật.</Text>
 
         <Text style={{ marginTop: 10 }}>
-          Hợp đồng được lập dưới dạng điện tử, có hiệu lực từ {formatDateTime(signedAt)} khi Bên B hoàn tất thanh toán và kết thúc khi
+          Hợp đồng được lập dưới dạng điện tử, có hiệu lực từ {formatDateTime(signedAt)} {noDeposit ? "khi Bên A xác nhận chuyến" : "khi Bên B hoàn tất thanh toán"} và kết thúc khi
           chuyến đi hoàn thành.
         </Text>
 
@@ -136,7 +143,7 @@ function ContractDoc({
           </View>
           <View style={s.sign}>
             <Text style={s.bold}>BÊN B</Text>
-            <Text style={s.stamp}>Đã xác nhận bằng thanh toán{"\n"}{order.customer.fullName}</Text>
+            <Text style={s.stamp}>{noDeposit ? "Đã xác nhận khi đặt xe" : "Đã xác nhận bằng thanh toán"}{"\n"}{order.customer.fullName}</Text>
           </View>
         </View>
 

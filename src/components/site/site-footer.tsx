@@ -13,7 +13,7 @@ export function SiteFooter({ company, lang }: { company: Company; lang: Locale }
   ].filter(Boolean);
   return (
     <footer className="bg-brand-black text-white/70">
-      <div className="mx-auto grid max-w-6xl gap-6 px-4 py-10 text-sm sm:grid-cols-[2fr_1fr]">
+      <div className="mx-auto grid max-w-6xl gap-6 px-4 pt-10 pb-6 text-sm sm:grid-cols-[2fr_1fr]">
         <div>
           <p className="font-heading text-base font-semibold text-white">{company.name}</p>
           <ul className="mt-2 space-y-1">
@@ -34,7 +34,7 @@ export function SiteFooter({ company, lang }: { company: Company; lang: Locale }
           </Link>
         </div>
       </div>
-      <p className="border-t border-white/10 py-4 text-center text-xs text-white/40">
+      <p className="border-t border-white/10 px-4 pt-4 pb-20 text-center text-xs text-white/60 sm:pb-4">
         © {new Date().getFullYear()} {company.shortName}. {t.tagline}
       </p>
     </footer>

@@ -7,10 +7,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { driverLogin } from "./actions";
 
-export function DriverLoginForm() {
+export function DriverLoginForm({ order }: { order: string }) {
   const [state, action, pending] = useActionState(driverLogin, undefined);
   return (
     <form action={action} className="grid gap-4">
+      <input type="hidden" name="order" value={order} />
       <div className="grid gap-1.5">
         <Label htmlFor="phone">Số điện thoại</Label>
         <Input id="phone" name="phone" type="tel" inputMode="tel" autoComplete="tel" defaultValue={state?.phone} required className="h-11 text-base" />

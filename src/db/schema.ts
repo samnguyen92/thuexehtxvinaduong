@@ -39,8 +39,8 @@ export const orderStatus = pgEnum("order_status", [
   "COMPLETED",
   "CANCELLED",
 ]);
-/** DEPOSIT: cọc theo % phí nền tảng · FULL: thanh toán toàn bộ cho HTX. */
-export const paymentMode = pgEnum("payment_mode", ["DEPOSIT", "FULL"]);
+/** DEPOSIT: cọc theo % phí nền tảng · FULL: thanh toán toàn bộ cho HTX · PAY_DRIVER: không cọc, trả tài xế cuối chuyến. */
+export const paymentMode = pgEnum("payment_mode", ["DEPOSIT", "FULL", "PAY_DRIVER"]);
 export const orderSource = pgEnum("order_source", ["WEB", "ZALO", "ADMIN"]);
 export const actorType = pgEnum("actor_type", ["CUSTOMER", "DRIVER", "ADMIN", "SYSTEM"]);
 export const paymentDirection = pgEnum("payment_direction", ["IN", "REFUND"]);

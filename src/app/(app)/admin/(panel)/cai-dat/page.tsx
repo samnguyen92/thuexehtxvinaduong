@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Field } from "@/components/form-field";
 import { PageHeader } from "@/components/page-header";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { NativeSelect } from "@/components/ui/native-select";
 import { requireAdmin } from "@/lib/auth";
 import { BANKS } from "@/lib/banks";
@@ -48,6 +49,9 @@ export default async function SettingsPage() {
           <Field label="Số giấy phép kinh doanh vận tải">
             <Input name="transportLicense" defaultValue={company.transportLicense} />
           </Field>
+          <Field label="Năm bắt đầu hoạt động" hint="vd 2015. Trang chủ hiện số năm kinh nghiệm.">
+            <Input name="foundedYear" inputMode="numeric" defaultValue={company.foundedYear} />
+          </Field>
           <Field label="Hotline">
             <Input name="hotline" type="tel" defaultValue={company.hotline} />
           </Field>
@@ -86,10 +90,30 @@ export default async function SettingsPage() {
         </SettingsForm>
 
         <SettingsForm title="Luật đặt xe" action={saveRules}>
-          <Field label="Phí nền tảng HTX (%)" hint="Tính trên giá chốt. Cũng là mức cọc tối thiểu.">
+          <label className="flex items-start gap-3 rounded-lg border p-3 sm:col-span-2">
+            <Switch name="depositRequired" defaultChecked={rules.depositRequired} className="mt-0.5" />
+            <span className="grid gap-1">
+              <span className="text-sm font-medium">Khách phải đặt cọc</span>
+              <span className="text-xs text-muted-foreground">
+                Bật: có tài xế nhận, khách cọc hoặc trả hết thì chuyến mới chốt. Tắt: có tài xế là chốt ngay, khách trả tài xế cuối chuyến, phí HTX tự ghi
+                vào công nợ tài xế khi hoàn thành. Chỉ áp dụng cho đơn đặt sau khi lưu.
+              </span>
+            </span>
+          </label>
+          <label className="flex items-start gap-3 rounded-lg border p-3 sm:col-span-2">
+            <Switch name="bargaining" defaultChecked={rules.bargaining} className="mt-0.5" />
+            <span className="grid gap-1">
+              <span className="text-sm font-medium">Cho khách trả giá</span>
+              <span className="text-xs text-muted-foreground">
+                Bật: khách đề xuất giá thấp hơn bảng giá, tối đa theo mức bên dưới, mỗi lần bấm 20.000đ. Tắt: khách đặt đúng giá bảng, ô trả giá không
+                hiện. Đơn đã đặt giữ nguyên giá.
+              </span>
+            </span>
+          </label>
+          <Field label="Phí nền tảng HTX (%)" hint="Tính trên giá chốt. Cũng là mức cọc khi bật đặt cọc.">
             <Input name="feePercent" inputMode="numeric" defaultValue={rules.feePercent} />
           </Field>
-          <Field label="Khách được trả giá thấp hơn tối đa (đồng)">
+          <Field label="Khách được trả giá thấp hơn tối đa (đồng)" hint="Chỉ dùng khi bật trả giá.">
             <Input name="maxDiscount" inputMode="numeric" defaultValue={rules.maxDiscount} />
           </Field>
           <Field label="Hạn thanh toán sau khi tài xế nhận (phút)">

@@ -37,8 +37,8 @@ Triển khai: xem [docs/huong-dan-trien-khai.md](docs/huong-dan-trien-khai.md).
 | `/don/[mã]?t=...` | Khách theo dõi đơn, chọn cọc/thanh toán toàn bộ, quét VietQR, tải hợp đồng |
 | `/tra-cuu` | Khách tìm lại đơn bằng mã + SĐT |
 | `/chuyen-xe` | Khách xem và giữ chỗ chuyến tài xế đăng ("Chuyến có sẵn", cũng hiện trên trang chủ). `/xe-rong` chuyển về đây |
-| `/tai-xe` | Chưa đăng nhập: xem đơn đang chờ (không có tên, SĐT, địa chỉ, ghi chú của khách), nhận đơn bằng cách nhắn `NHAN <mã đơn>` vào Zalo OA, admin duyệt ở chi tiết đơn. Đăng nhập (SĐT + mã 6 số): nhận đơn ngay, đăng chuyến, bỏ chuyến, bắt đầu/hoàn thành chuyến, xem công nợ |
-| `/tai-xe/don/[mã]` | Link từng đơn để gửi nhóm Zalo tài xế |
+| `/tai-xe` | Chỉ tài xế đăng nhập (SĐT + mã 6 số) mới thấy đơn đang chờ: nhận đơn ngay, đăng chuyến, bỏ chuyến, bắt đầu/hoàn thành chuyến, xem công nợ |
+| `/tai-xe/don/[mã]` | Link từng đơn để gửi nhóm tài xế. Chưa đăng nhập thì chuyển tới trang đăng nhập, không hiện thông tin chuyến |
 | `/admin` | Admin điều phối, gán tài xế, xác nhận tiền, huỷ đơn, ghi hoàn tiền |
 | `/admin/tai-xe/[id]` | Công nợ từng tài xế: số dư, ghi nộp/chuyển tiền, phí huỷ, điều chỉnh |
 | `/admin/zalo` | Kết nối Zalo OA, liên kết Zalo admin, nhật ký tin đã gửi |
@@ -47,6 +47,12 @@ Triển khai: xem [docs/huong-dan-trien-khai.md](docs/huong-dan-trien-khai.md).
 | `/admin/chat` | Hộp thư chat website: xem, tiếp nhận, trả lời khách, trả lại cho AI, dạy AI từ câu trả lời |
 | `/admin/tai-lieu` | Nạp file (PDF, DOCX, TXT, MD, CSV), link web hoặc văn bản cho AI tra cứu |
 | `/admin/ai` | Bật/tắt AI trên website và Zalo, câu chào, hạn mức, câu trả lời mẫu, chi phí, chat thử |
+
+## Đặt cọc
+
+Mặc định khách phải cọc (= phí HTX) hoặc trả toàn bộ thì chuyến mới chốt. Tắt **Cài đặt → Luật đặt xe → Khách phải
+đặt cọc** thì đơn mới không cần cọc: có tài xế là chốt, khách trả tài xế, phí HTX ghi vào công nợ tài xế khi chuyến
+hoàn thành. Đơn đã đặt trước khi đổi công tắc giữ nguyên cách thanh toán cũ.
 
 ## Huỷ đơn, hoàn tiền, công nợ
 
@@ -60,7 +66,7 @@ Triển khai: xem [docs/huong-dan-trien-khai.md](docs/huong-dan-trien-khai.md).
 Hoàn tiền làm tay: khách nhập tài khoản ở trang theo dõi đơn, admin mở tab **Cần hoàn tiền**, quét VietQR
 chuyển khoản rồi bấm **Ghi nhận đã hoàn tiền** (khách nhận tin Zalo).
 
-Công nợ tài xế: số dương là tài xế nợ HTX (phí huỷ), số âm là HTX đang giữ tiền chuyến của tài xế (khách
+Công nợ tài xế: số dương là tài xế nợ HTX (phí huỷ, phí HTX của đơn không cọc), số âm là HTX đang giữ tiền chuyến của tài xế (khách
 thanh toán toàn bộ cho HTX). Admin ghi mỗi lần hai bên chuyển tiền ở `/admin/tai-xe/[id]`.
 
 ## Chuyến tài xế đăng

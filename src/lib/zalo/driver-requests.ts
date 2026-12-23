@@ -41,7 +41,7 @@ export async function handleDriverRequest(m: {
       return true;
     }
     if (res.state === "gone") {
-      await reply(`Đơn ${code} không còn chờ tài xế. Xem đơn khác: ${appUrl()}/tai-xe`);
+      await reply(`Đơn ${code} không còn chờ tài xế.${m.driver ? ` Xem đơn khác: ${appUrl()}/tai-xe` : ""}`);
       return true;
     }
     if (res.state === "rejected") {
@@ -53,7 +53,8 @@ export async function handleDriverRequest(m: {
       return true;
     }
     const { order } = res;
-    const summary = `Đã ghi nhận bạn xin nhận đơn ${code}: ${order.originZone.name} → ${order.destinationZone.name}, ${formatDateTime(order.pickupTime)}.`;
+    // Người chưa phải tài xế HTX không được xem tuyến và giờ của đơn.
+    const summary = `Đã ghi nhận bạn xin nhận đơn ${code}${m.driver ? `: ${order.originZone.name} → ${order.destinationZone.name}, ${formatDateTime(order.pickupTime)}` : ""}.`;
     if (res.state === "need_info") {
       await reply(`${summary}\n${ASK_INFO}`, order.id);
       return true;

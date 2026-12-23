@@ -92,6 +92,13 @@
       "when": 1798009959908,
       "tag": "0012_telegram_drivers",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798043495596,
+      "tag": "0013_pay_driver",
+      "breakpoints": true
     }
   ]
 }

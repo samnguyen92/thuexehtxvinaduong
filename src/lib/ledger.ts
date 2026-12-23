@@ -5,6 +5,7 @@ import { db, schema } from "@/db";
 /**
  * Công nợ tài xế ↔ HTX. Quy ước: số dương = tài xế nợ HTX, số âm = HTX nợ tài xế.
  * - PENALTY (+): phí huỷ chuyến khi tài xế bỏ chuyến khách đã trả tiền.
+ * - FEE (+): phí HTX của chuyến không cọc, khách trả hết cho tài xế; ghi khi chuyến hoàn thành.
  * - PAYOUT (−): khách trả toàn bộ cho HTX, HTX giữ hộ phần của tài xế.
  * - SETTLEMENT: tài xế nộp tiền cho HTX (−) / HTX chuyển tiền cho tài xế (+).
  * - ADJUST: điều chỉnh tay hoặc bút toán ngược khi tài xế không chạy chuyến.

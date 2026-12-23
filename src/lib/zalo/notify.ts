@@ -6,6 +6,7 @@ import type { TelegramEvent, ZaloTarget } from "@/db/schema";
 import { VEHICLE_LABELS, formatVnd } from "@/lib/labels";
 import { loadOrder, type FullOrder } from "@/lib/orders";
 import { formatPhone } from "@/lib/phone";
+import { maxDiscountOf } from "@/lib/pricing";
 import { getSetting } from "@/lib/settings";
 import { driverShareText } from "@/lib/share-text";
 import { chatButtons, requestButtons } from "@/lib/telegram/buttons";
@@ -139,6 +140,7 @@ const GROUP_KINDS = {
   driver_withdrew: ["order_progress", "⚠️ Tài xế bỏ chuyến"],
   cancelled: ["order_progress", "🚫 Đơn bị huỷ"],
   confirmed: ["payment", "💰 Khách đã thanh toán"],
+  confirmed_no_deposit: ["order_progress", "✅ Chuyến đã chốt"],
   payment_short: ["payment", "⚠️ Khách chuyển thiếu"],
   payment_refund: ["payment", "↩️ Cần hoàn tiền"],
   refund_account: ["payment", "↩️ Khách gửi tài khoản nhận hoàn"],
@@ -341,6 +343,8 @@ export function notifyRequestRejected(requestId: string, adminName: string) {
 export function notifyEmptyTripBooked(orderId: string) {
   queueNotify(async () => {
     const o = await loadOrder({ id: orderId });
+    // Không cần cọc: chuyến chốt ngay, chỉ cần tin "đã chốt".
+    if (o?.status === "CONFIRMED") return sendConfirmed(o, false);
     if (!o || o.status !== "DRIVER_ASSIGNED") return;
     const deadline = o.paymentDeadline ? ` trước ${formatDateTime(o.paymentDeadline).slice(-5)}` : "";
     await sendAll(
@@ -372,44 +376,56 @@ export function notifyEmptyTripBooked(orderId: string) {
 export function notifyConfirmed(orderId: string, reassigned = false) {
   queueNotify(async () => {
     const o = await loadOrder({ id: orderId });
-    if (!o || o.status !== "CONFIRMED") return;
-    const remaining = o.totalPrice - o.amountPaid;
-    await tellGroup(
-      "confirmed",
-      reassigned
-        ? `Đơn ${o.code} (${route(o)}) đã có tài xế mới: ${o.driver?.fullName ?? ""}. Khách đã trả ${formatVnd(o.amountPaid)} từ trước, chuyến chốt luôn.`
-        : `Đã nhận ${formatVnd(o.amountPaid)} cho đơn ${o.code} (${route(o)}, ${formatDateTime(o.pickupTime)}). Chuyến đã chốt với ${o.driver?.fullName ?? "tài xế"}.`,
-      orderPath(o),
-    );
-    await sendAll(
-      [customerOf(o)],
-      "confirmed",
-      [
-        reassigned
-          ? `Đã có tài xế mới cho chuyến ${o.code}. Giá và số tiền bạn đã trả giữ nguyên.`
-          : `HTX đã nhận ${formatVnd(o.amountPaid)} cho chuyến ${o.code}. Chuyến đã được xác nhận.`,
-        `Tài xế: ${o.driver?.fullName ?? ""} · ${o.driver ? formatPhone(o.driver.phone) : ""}`,
-        `Xe: ${vehicleLine(o)}`,
-        `Đón: ${formatDateTime(o.pickupTime)} tại ${o.pickupAddress}`,
-        remaining > 0 ? `Còn lại ${formatVnd(remaining)} trả tài xế khi kết thúc chuyến.` : "Bạn đã thanh toán đủ.",
-        `Hợp đồng và chi tiết: ${trackingUrl(o)}`,
-      ].join("\n"),
-      o.id,
-    );
-    await sendAll(
-      [driverOf(o)],
-      "confirmed",
-      [
-        `Khách đã thanh toán chuyến ${o.code}. Chuyến đã chốt.`,
-        `Khách: ${o.customer.fullName} · ${formatPhone(o.customer.phone)}`,
-        `Đón: ${formatDateTime(o.pickupTime)} tại ${o.pickupAddress}`,
-        `Trả: ${o.dropoffAddress}`,
-        remaining > 0 ? `Thu của khách khi xong chuyến: ${formatVnd(remaining)}` : "Khách đã trả toàn bộ cho HTX.",
-        `${appUrl()}/tai-xe?tab=cua-toi`,
-      ].join("\n"),
-      o.id,
-    );
+    if (o?.status === "CONFIRMED") await sendConfirmed(o, reassigned);
   });
+}
+
+async function sendConfirmed(o: FullOrder, reassigned: boolean) {
+  const remaining = o.totalPrice - o.amountPaid;
+  // Đơn không cọc: chốt khi có tài xế, HTX chưa nhận tiền nào.
+  const unpaid = o.amountPaid === 0;
+  await tellGroup(
+    unpaid ? "confirmed_no_deposit" : "confirmed",
+    reassigned
+      ? `Đơn ${o.code} (${route(o)}) đã có tài xế mới: ${o.driver?.fullName ?? ""}. Khách đã trả ${formatVnd(o.amountPaid)} từ trước, chuyến chốt luôn.`
+      : unpaid
+        ? `Đơn ${o.code} (${route(o)}, ${formatDateTime(o.pickupTime)}) đã chốt với ${o.driver?.fullName ?? "tài xế"}. Không cọc, khách trả tài xế ${formatVnd(remaining)}.`
+        : `Đã nhận ${formatVnd(o.amountPaid)} cho đơn ${o.code} (${route(o)}, ${formatDateTime(o.pickupTime)}). Chuyến đã chốt với ${o.driver?.fullName ?? "tài xế"}.`,
+    orderPath(o),
+  );
+  await sendAll(
+    [customerOf(o)],
+    "confirmed",
+    [
+      reassigned
+        ? `Đã có tài xế mới cho chuyến ${o.code}. Giá và số tiền bạn đã trả giữ nguyên.`
+        : unpaid
+          ? `Chuyến ${o.code} (${route(o)}) đã có tài xế và được xác nhận. Bạn không cần đặt cọc.`
+          : `HTX đã nhận ${formatVnd(o.amountPaid)} cho chuyến ${o.code}. Chuyến đã được xác nhận.`,
+      `Tài xế: ${o.driver?.fullName ?? ""} · ${o.driver ? formatPhone(o.driver.phone) : ""}`,
+      `Xe: ${vehicleLine(o)}`,
+      `Đón: ${formatDateTime(o.pickupTime)} tại ${o.pickupAddress}`,
+      remaining > 0 ? `${unpaid ? "Trả tài xế" : "Còn lại"} ${formatVnd(remaining)}${unpaid ? "" : " trả tài xế"} khi kết thúc chuyến.` : "Bạn đã thanh toán đủ.",
+      `Hợp đồng và chi tiết: ${trackingUrl(o)}`,
+    ].join("\n"),
+    o.id,
+  );
+  await sendAll(
+    [driverOf(o)],
+    "confirmed",
+    [
+      unpaid ? `Chuyến ${o.code} (${route(o)}) đã chốt với bạn. Khách không cọc.` : `Khách đã thanh toán chuyến ${o.code}. Chuyến đã chốt.`,
+      `Khách: ${o.customer.fullName} · ${formatPhone(o.customer.phone)}`,
+      `Đón: ${formatDateTime(o.pickupTime)} tại ${o.pickupAddress}`,
+      `Trả: ${o.dropoffAddress}`,
+      remaining > 0 ? `Thu của khách khi xong chuyến: ${formatVnd(remaining)}` : "Khách đã trả toàn bộ cho HTX.",
+      unpaid && `Phí HTX ${formatVnd(o.platformFee)} ghi vào công nợ khi chuyến hoàn thành.`,
+      `${appUrl()}/tai-xe?tab=cua-toi`,
+    ]
+      .filter(Boolean)
+      .join("\n"),
+    o.id,
+  );
 }
 
 /** Tài xế bỏ chuyến: báo khách, báo tài xế cũ (kèm phí huỷ), mở lại đơn cho tài xế khác và báo admin. */
@@ -424,7 +440,7 @@ export function notifyReleased(orderId: string, prevDriverId: string, penalty: n
         `Tài xế trước không chạy được chuyến ${o.code}. HTX đang tìm tài xế khác cho bạn.`,
         o.amountPaid > 0
           ? `Giá và ${formatVnd(o.amountPaid)} bạn đã trả giữ nguyên. Nếu không muốn chờ, bạn có thể huỷ và được hoàn toàn bộ.`
-          : "Bạn chưa cần chuyển khoản.",
+          : "Bạn chưa cần trả tiền.",
         trackingUrl(o),
       ].join("\n"),
       o.id,
@@ -622,7 +638,9 @@ export async function runZaloReminders() {
         `Chuyến ${o.code} (${route(o)}) đã chờ ${minutes} phút nhưng chưa có tài xế nhận ở giá ${formatVnd(o.totalPrice)}.`,
         o.totalPrice < o.referencePrice
           ? `Giá tham khảo là ${formatVnd(o.referencePrice)}. Tăng giá sẽ dễ có tài xế hơn:`
-          : "Bạn có thể tăng giá để tài xế nhận nhanh hơn:",
+          : maxDiscountOf(rules) > 0
+            ? "Bạn có thể tăng giá để tài xế nhận nhanh hơn:"
+            : "HTX vẫn đang tìm tài xế cho bạn. Theo dõi đơn:",
         trackingUrl(o),
       ].join("\n"),
       o.id,

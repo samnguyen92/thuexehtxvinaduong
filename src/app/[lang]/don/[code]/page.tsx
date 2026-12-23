@@ -28,6 +28,7 @@ import { formatVnd } from "@/lib/labels";
 import { expireOverdueOrders, loadOrderForCustomer } from "@/lib/orders";
 import { formatPhone } from "@/lib/phone";
 import { priceBreakdown } from "@/lib/pricing";
+import { maxDiscountOf } from "@/lib/pricing";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime, nowMs } from "@/lib/time";
 import { transferContent, vietQrImageUrl } from "@/lib/vietqr";
@@ -78,6 +79,8 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/[l
   const qr = s === "DRIVER_ASSIGNED" && unpaid > 0 ? vietQrImageUrl(bank, unpaid, content) : null;
   const deposit = priceBreakdown(order.totalPrice, order.feePercent, "DEPOSIT").amountDue;
   const payDriver = order.totalPrice - order.amountPaid;
+  const bargain = maxDiscountOf(rules) > 0;
+  const canRaise = bargain || order.totalPrice < order.referencePrice;
   const settle = cancelSettlement(order, "CUSTOMER", rules.freeCancelHours, nowMs());
   const cancelWarning =
     order.amountPaid > 0
@@ -172,11 +175,11 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/[l
           {order.amountPaid === 0 && (waitingMinutes >= rules.noDriverRemindMinutes || order.totalPrice < order.referencePrice) && (
             <div className="rounded-lg bg-muted p-3">
               {waitingMinutes >= rules.noDriverRemindMinutes && (
-                <p className="mb-2 text-sm text-muted-foreground">
-                  {o.waiting(Math.floor(waitingMinutes))}
+                <p className={`text-sm text-muted-foreground ${canRaise ? "mb-2" : ""}`}>
+                  {o.waiting(Math.floor(waitingMinutes), canRaise)}
                 </p>
               )}
-              <RaisePrice code={order.code} token={token} current={order.totalPrice} reference={order.referencePrice} />
+              {canRaise && <RaisePrice code={order.code} token={token} current={order.totalPrice} reference={order.referencePrice} bargain={bargain} />}
             </div>
           )}
         </section>
@@ -228,7 +231,7 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/[l
               </p>
             )}
           </div>
-          {order.amountPaid === 0 && (
+          {order.amountPaid === 0 && order.paymentMode !== "PAY_DRIVER" && (
             <PaymentChoice
               code={order.code}
               token={token}
@@ -291,8 +294,12 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/[l
             {s === "COMPLETED" ? o.completed : o.confirmed}
           </p>
           <dl className="grid grid-cols-2 gap-2 text-sm">
-            <dt className="text-muted-foreground">{o.paidHtx}</dt>
-            <dd className="text-right font-medium tabular-nums">{formatVnd(order.amountPaid)}</dd>
+            {(order.paymentMode !== "PAY_DRIVER" || order.amountPaid > 0) && (
+              <>
+                <dt className="text-muted-foreground">{o.paidHtx}</dt>
+                <dd className="text-right font-medium tabular-nums">{formatVnd(order.amountPaid)}</dd>
+              </>
+            )}
             {payDriver > 0 && s !== "COMPLETED" && (
               <>
                 <dt className="text-muted-foreground">{o.payDriver}</dt>
@@ -300,6 +307,7 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/[l
               </>
             )}
           </dl>
+          {order.paymentMode === "PAY_DRIVER" && s !== "COMPLETED" && payDriver > 0 && <p className="text-sm text-muted-foreground">{o.noDeposit}</p>}
           <Button variant="outline" render={<a href={contractUrl} target="_blank" rel="noopener" />} nativeButton={false}>
             <FileText /> {o.contract}
           </Button>

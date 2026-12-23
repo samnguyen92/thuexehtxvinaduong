@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { listOpenEmptyTrips } from "@/lib/empty-trips";
 import { TripCard } from "@/components/site/trip-card";
+import { maxDiscountOf } from "@/lib/pricing";
+import { getSetting } from "@/lib/settings";
 import { getBookingData } from "@/lib/site";
 import { dict, isLocale, lp, zoneName } from "@/i18n";
 
@@ -21,10 +23,12 @@ export default async function TripsPage({ params, searchParams }: PageProps<"/[l
   const sp = await searchParams;
   const from = typeof sp.di === "string" ? sp.di : "";
   const to = typeof sp.den === "string" ? sp.den : "";
-  const [{ zones }, trips] = await Promise.all([
+  const [{ zones }, trips, rules] = await Promise.all([
     getBookingData(),
     listOpenEmptyTrips({ originZoneId: from || undefined, destinationZoneId: to || undefined }),
+    getSetting("booking_rules"),
   ]);
+  const bargain = maxDiscountOf(rules) > 0;
 
   return (
     <main className="mx-auto grid max-w-3xl gap-5 px-4 py-8">
@@ -63,9 +67,9 @@ export default async function TripsPage({ params, searchParams }: PageProps<"/[l
       {trips.length === 0 ? (
         <div className="grid justify-items-center gap-3 rounded-xl border border-dashed bg-background p-8 text-center">
           <Route className="size-8 text-muted-foreground" />
-          <p className="text-muted-foreground">{t.empty(Boolean(from || to))}</p>
+          <p className="text-muted-foreground">{t.empty(Boolean(from || to), bargain)}</p>
           <Button render={<Link href={lp(lang, "/#dat-xe")} />} nativeButton={false}>
-            {t.bookOwn}
+            {t.bookOwn(bargain)}
           </Button>
         </div>
       ) : (

@@ -11,7 +11,7 @@ export function proxy(request: NextRequest) {
     if (pathname === "/admin/login" || request.cookies.has("tx_admin")) return NextResponse.next();
     return NextResponse.redirect(new URL("/admin/login", request.url));
   }
-  // /tai-xe mở cho mọi người xem đơn đang chờ; phần riêng của tài xế do trang và Server Action tự kiểm tra.
+  // /tai-xe: trang và Server Action tự kiểm tra tài xế đã đăng nhập.
   if (pathname === "/tai-xe" || pathname.startsWith("/tai-xe/")) return NextResponse.next();
   if (pathname === "/en" || pathname.startsWith("/en/")) return NextResponse.next();
   // /vi/... là địa chỉ nội bộ: đưa về địa chỉ không tiền tố để không trùng nội dung.

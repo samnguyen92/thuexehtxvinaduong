@@ -61,6 +61,7 @@ const EXACT: Record<string, string> = {
 };
 
 const PATTERNS: [RegExp, (m: RegExpMatchArray) => string][] = [
+  [/^Giá chuyến này là (.+), vui lòng tải lại trang để đặt đúng giá$/, (m) => `The fare for this trip is ${m[1]}. Please reload the page to book at this fare`],
   [/^Giá đề xuất thấp nhất là (.+)$/, (m) => `The lowest offer is ${m[1]}`],
   [/^Vui lòng đặt trước giờ đón ít nhất (\d+) giờ$/, (m) => `Please book at least ${m[1]} hours before pickup`],
   [/^Giờ đón phải trong khung (.+)$/, (m) => `Pickup must be within ${m[1]}`],

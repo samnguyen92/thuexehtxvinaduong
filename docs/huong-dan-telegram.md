@@ -58,7 +58,7 @@ Thêm tài xế ở mục **Tài xế** trước, đúng số điện thoại h�
 | Trước giờ đón, đơn huỷ, đổi tài xế | Bot nhắn riêng cho tài xế của chuyến. |
 | Gửi `/don` cho bot | Xem các đơn đang chờ, bấm nhận ngay. |
 
-Người lạ mở trang `/tai-xe` trên website cũng có nút **Nhận qua Telegram** ở từng đơn, cách làm như trên.
+Trên website, trang `/tai-xe` chỉ hiện đơn cho tài xế đã đăng nhập. Người chưa liên kết chỉ thấy mã đơn khi nhắn bot, không thấy tuyến và giờ đón.
 
 Tài xế chặn bot thì liên kết tự gỡ; họ mở lại đường dẫn trên để liên kết lại. Telegram của tài xế dùng số khác số trong danh sách: duyệt yêu cầu của họ trong trang quản trị và tích ô **Gắn Telegram này với tài xế** sau khi đã gọi kiểm tra.
 

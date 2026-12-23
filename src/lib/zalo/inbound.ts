@@ -3,6 +3,7 @@ import { and, asc, eq, gt, ne } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { ORDER_STATUS_LABELS, VEHICLE_LABELS, formatVnd } from "@/lib/labels";
 import { loadOrder } from "@/lib/orders";
+import { maxDiscountOf } from "@/lib/pricing";
 import { getSetting } from "@/lib/settings";
 import { formatDateTime } from "@/lib/time";
 import { recordAiError, runBookingAgent } from "@/lib/ai/booking-agent";
@@ -179,11 +180,11 @@ async function openOrdersText() {
 }
 
 async function helpText() {
-  const company = await getSetting("company");
+  const [company, rules] = await Promise.all([getSetting("company"), getSetting("booking_rules")]);
   return [
     `Chào bạn, đây là kênh đặt xe đường dài của ${company.shortName}.`,
-    `Đặt xe, tự trả giá: ${appUrl()}`,
-    `Tài xế xem đơn đang chờ: ${appUrl()}/tai-xe`,
+    `Đặt xe${maxDiscountOf(rules) > 0 ? ", tự trả giá" : ", xem giá ngay"}: ${appUrl()}`,
+    `Tài xế HTX đăng nhập nhận đơn: ${appUrl()}/tai-xe`,
     "Đã đặt xe? Gửi mã liên kết hiện trên trang theo dõi đơn để nhận thông báo tại đây.",
     company.hotline ? `Hotline: ${company.hotline}` : "",
   ]

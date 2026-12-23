@@ -1,10 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { useActionState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowUpDown, Clock, Loader2, Minus, Plus, TriangleAlert, Users } from "lucide-react";
+import { PICK_ROUTE_EVENT, type PickRoute } from "@/components/site/book-route-link";
 import { DateTimePicker } from "@/components/date-time-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,13 +16,11 @@ import type { VehicleType } from "@/db/schema";
 import { lp, zoneName as zoneLabel } from "@/i18n/config";
 import { useLang, useT } from "@/i18n/client";
 import { VEHICLE_SEATS, VEHICLE_TYPES, formatVnd } from "@/lib/labels";
-import { minOfferPrice } from "@/lib/pricing";
+import { OFFER_STEP, minOfferPrice } from "@/lib/pricing";
 import type { BookingRoute, BookingZone } from "@/lib/site";
 import { formatDateTime, formatDuration, parseVnLocal, toVnLocal } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { bookTrip } from "./actions";
-
-const STEP = 50_000;
 
 function SubmitButton() {
   const { pending } = useFormStatus();
@@ -40,12 +39,16 @@ export function BookingForm({
   maxDiscount,
   minLeadHours,
   feePercent,
+  deposit,
 }: {
   zones: BookingZone[];
   routes: BookingRoute[];
+  /** 0 = không cho trả giá. */
   maxDiscount: number;
   minLeadHours: number;
   feePercent: number;
+  /** Khách có phải đặt cọc không. */
+  deposit: boolean;
 }) {
   const [state, action] = useActionState(bookTrip, undefined);
   const lang = useLang();
@@ -62,6 +65,19 @@ export function BookingForm({
   const [offerText, setOfferText] = useState<string | null>(null);
   const [timeError, setTimeError] = useState("");
 
+  // Bấm "Đặt xe" ở bảng giá: điền sẵn tuyến đó.
+  useEffect(() => {
+    const onPick = (e: Event) => {
+      const { origin, destination } = (e as CustomEvent<PickRoute>).detail;
+      setOrigin(origin);
+      setDestination(destination);
+      setOffer(null);
+      setOfferText(null);
+      setStep(1);
+    };
+    window.addEventListener(PICK_ROUTE_EVENT, onPick);
+    return () => window.removeEventListener(PICK_ROUTE_EVENT, onPick);
+  }, []);
 
   const destinations = useMemo(() => {
     const ids = new Set(routes.filter((r) => r.originZoneId === origin).map((r) => r.destinationZoneId));
@@ -70,8 +86,14 @@ export function BookingForm({
 
   const priceOf = (t: VehicleType) =>
     routes.find((r) => r.originZoneId === origin && r.destinationZoneId === destination && r.vehicleType === t);
+  /** Chưa chọn điểm đến: giá thấp nhất từ điểm đi. */
+  const priceFrom = (v: VehicleType) => {
+    const prices = routes.filter((r) => r.originZoneId === origin && r.vehicleType === v).map((r) => r.basePrice);
+    return prices.length ? Math.min(...prices) : null;
+  };
   const route = priceOf(vehicle);
   const reference = route?.basePrice ?? 0;
+  const bargain = maxDiscount > 0;
   const min = route ? minOfferPrice(reference, maxDiscount) : 0;
   const price = offer ?? reference;
   const discount = reference - price;
@@ -83,10 +105,10 @@ export function BookingForm({
         : b.maxPrice(reference)
       : "";
 
-  /** Khách gõ xong giá: làm tròn 10.000đ, giữ trong khung [thấp nhất, tham khảo]. */
+  /** Khách gõ xong giá: làm tròn theo bước giá tính từ giá tham khảo, giữ trong khung [thấp nhất, tham khảo]. */
   function commitOffer() {
     if (typed === null || !route) return;
-    const rounded = Math.round(typed / 10_000) * 10_000;
+    const rounded = reference - Math.round((reference - typed) / OFFER_STEP) * OFFER_STEP;
     setOffer(Math.min(reference, Math.max(min, rounded)));
     setOfferText(null);
   }
@@ -205,6 +227,7 @@ export function BookingForm({
             {VEHICLE_TYPES.map((v) => {
               const r = priceOf(v);
               const unavailable = Boolean(destination) && !r;
+              const from = priceFrom(v);
               return (
                 <label
                   key={v}
@@ -227,8 +250,8 @@ export function BookingForm({
                     className="sr-only"
                   />
                   <span className="font-medium">{t.common.vehicle[v]}</span>
-                  <span className="mt-0.5 text-xs text-muted-foreground">
-                    {r ? formatVnd(r.basePrice) : unavailable ? b.notRunning : t.common.seats(VEHICLE_SEATS[v])}
+                  <span className={cn("mt-0.5", r ? "font-heading text-lg font-bold text-primary tabular-nums" : "text-xs text-muted-foreground")}>
+                    {r ? formatVnd(r.basePrice) : unavailable ? b.notRunning : from ? `${t.home.from} ${formatVnd(from)}` : t.common.seats(VEHICLE_SEATS[v])}
                   </span>
                 </label>
               );
@@ -239,8 +262,8 @@ export function BookingForm({
         {route && (
           <div className="grid gap-3 rounded-xl bg-brand-black p-4 text-white">
             <div className="flex items-baseline justify-between gap-2">
-              <span className="text-sm text-white/70">{b.reference}</span>
-              <span className={cn("font-medium tabular-nums", discount > 0 && "text-white/50 line-through")}>
+              <span className="text-sm text-white/70">{bargain ? b.reference : b.fixedFare}</span>
+              <span className={cn("font-medium tabular-nums", !bargain && "font-heading text-2xl font-bold", discount > 0 && "text-white/50 line-through")}>
                 {formatVnd(reference)}
               </span>
             </div>
@@ -250,64 +273,67 @@ export function BookingForm({
                 {b.about(route.distanceKm ? `${route.distanceKm} km · ` : "", formatDuration(route.durationMinutes, lang))}
               </p>
             )}
-            <div>
-              <label htmlFor="offer" className="text-sm text-white/70">
-                {b.offerLabel} <span className="text-white/50">{b.offerHint}</span>
-              </label>
-              <div className="mt-1.5 flex items-center gap-2">
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="secondary"
-                  className="size-11"
-                  disabled={price - STEP < min}
-                  onClick={() => {
-                    setOffer(Math.max(min, price - STEP));
-                    setOfferText(null);
-                  }}
-                  aria-label={b.decrease}
-                >
-                  <Minus />
-                </Button>
-                <div className="relative flex-1">
-                  <input
-                    id="offer"
-                    inputMode="numeric"
-                    autoComplete="off"
-                    value={(offerText === null ? price : Number(offerText || 0)).toLocaleString(lang === "en" ? "en-US" : "vi-VN")}
-                    onFocus={(e) => e.target.select()}
-                    onChange={(e) => setOfferText(e.target.value.replace(/\D/g, "").slice(0, 9))}
-                    onBlur={commitOffer}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        commitOffer();
-                      }
+            {!bargain && <p className="text-xs text-white/60">{b.includedFixed}</p>}
+            {bargain && (
+              <div>
+                <label htmlFor="offer" className="text-sm text-white/70">
+                  {b.offerLabel} <span className="text-white/50">{b.offerHint}</span>
+                </label>
+                <div className="mt-1.5 flex items-center gap-2">
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="secondary"
+                    className="size-11"
+                    disabled={price <= min}
+                    onClick={() => {
+                      setOffer(Math.max(min, price - OFFER_STEP));
+                      setOfferText(null);
                     }}
-                    aria-invalid={offerError ? true : undefined}
-                    className="h-11 w-full rounded-lg border border-white/20 bg-white/10 pr-7 text-center font-heading text-2xl font-bold tabular-nums text-white outline-none focus:border-primary aria-invalid:border-red-400"
-                  />
-                  <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-sm text-white/60">đ</span>
+                    aria-label={b.decrease}
+                  >
+                    <Minus />
+                  </Button>
+                  <div className="relative flex-1">
+                    <input
+                      id="offer"
+                      inputMode="numeric"
+                      autoComplete="off"
+                      value={(offerText === null ? price : Number(offerText || 0)).toLocaleString(lang === "en" ? "en-US" : "vi-VN")}
+                      onFocus={(e) => e.target.select()}
+                      onChange={(e) => setOfferText(e.target.value.replace(/\D/g, "").slice(0, 9))}
+                      onBlur={commitOffer}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          commitOffer();
+                        }
+                      }}
+                      aria-invalid={offerError ? true : undefined}
+                      className="h-11 w-full rounded-lg border border-white/20 bg-white/10 pr-7 text-center font-heading text-2xl font-bold tabular-nums text-white outline-none focus:border-primary aria-invalid:border-red-400"
+                    />
+                    <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-sm text-white/60">đ</span>
+                  </div>
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="secondary"
+                    className="size-11"
+                    disabled={price >= reference}
+                    onClick={() => {
+                      setOffer(Math.min(reference, price + OFFER_STEP));
+                      setOfferText(null);
+                    }}
+                    aria-label={b.increase}
+                  >
+                    <Plus />
+                  </Button>
                 </div>
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="secondary"
-                  className="size-11"
-                  disabled={price >= reference}
-                  onClick={() => {
-                    setOffer(Math.min(reference, price + STEP));
-                    setOfferText(null);
-                  }}
-                  aria-label={b.increase}
-                >
-                  <Plus />
-                </Button>
+                <p className={cn("mt-1.5 text-center text-xs", offerError ? "text-red-300" : "text-white/60")}>
+                  {offerError || b.lowest(min)} · {b.included}
+                </p>
               </div>
-              <p className={cn("mt-1.5 text-center text-xs", offerError ? "text-red-300" : "text-white/60")}>
-                {offerError || b.lowest(min)} · {b.included}
-              </p>
-            </div>
+            )}
             {discount > 0 && (
               <p className="flex gap-2 rounded-lg bg-amber-400/15 p-2.5 text-xs text-amber-100">
                 <TriangleAlert className="size-4 shrink-0 text-amber-300" />
@@ -392,7 +418,7 @@ export function BookingForm({
         <input type="text" name="website" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden />
 
         <div className="rounded-lg bg-muted p-3 text-xs text-muted-foreground">
-          {b.payInfo(feePercent)}{" "}
+          {b.payInfo(feePercent, deposit)}{" "}
           <Link href={lp(lang, "/chinh-sach")} className="underline" target="_blank">
             {b.policyLink}
           </Link>

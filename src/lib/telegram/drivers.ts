@@ -82,11 +82,11 @@ export async function handleDriverPrivate(token: string, msg: Message): Promise<
   if (orderCode) {
     const res = await openDriverRequest({ telegramUserId }, driver, { code: orderCode });
     if (res.state === "need_info") {
-      const o = res.order;
       await askPhone(
         token,
         chatId,
-        `Bạn muốn nhận đơn <b>${o.code}</b>: ${escapeHtml(`${o.originZone.name} → ${o.destinationZone.name}`)}, ${formatDateTime(o.pickupTime)}.\n\nBấm <b>Chia sẻ số điện thoại</b> bên dưới để HTX biết bạn là ai. Chỉ cần làm một lần.`,
+        // Chưa biết là ai: chỉ nhắc lại mã đơn, không nói tuyến hay giờ.
+        `Bạn muốn nhận đơn <b>${res.order.code}</b>.\n\nBấm <b>Chia sẻ số điện thoại</b> bên dưới để HTX biết bạn là ai. Chỉ cần làm một lần.`,
       );
     } else await sendHtml(token, chatId, escapeHtml(await outcomeText(res)));
     return true;
