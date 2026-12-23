@@ -89,6 +89,16 @@ export const ZaloSchema = z.object({
   lastWebhookAt: z.number().default(0),
 });
 
+/** Bot Telegram. Có khoá bí mật: KHÔNG truyền nguyên object ra client. */
+export const TelegramSchema = z.object({
+  botToken: z.string().default(""),
+  botUsername: z.string().default(""),
+  botName: z.string().default(""),
+  /** Telegram gửi kèm mỗi webhook để chứng minh đúng là Telegram. */
+  secretToken: z.string().default(""),
+  lastWebhookAt: z.number().default(0),
+});
+
 const SETTINGS = {
   company: CompanySchema,
   bank: BankSchema,
@@ -96,6 +106,7 @@ const SETTINGS = {
   zalo: ZaloSchema,
   sepay: SepaySchema,
   ai: AiSchema,
+  telegram: TelegramSchema,
 } as const;
 
 type SettingKey = keyof typeof SETTINGS;
@@ -106,6 +117,7 @@ export type Bank = SettingValue<"bank">;
 export type BookingRules = SettingValue<"booking_rules">;
 export type ZaloSettings = SettingValue<"zalo">;
 export type SepaySettings = SettingValue<"sepay">;
+export type TelegramSettings = SettingValue<"telegram">;
 export type AiSettings = SettingValue<"ai">;
 
 export async function getSetting<K extends SettingKey>(key: K): Promise<SettingValue<K>> {

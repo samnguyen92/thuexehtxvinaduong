@@ -1,13 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { db, schema } from "@/db";
 import { type ActionResult, firstIssue } from "@/lib/action-result";
 import { requireAdmin } from "@/lib/auth";
+import { approveDriverRequest, rejectDriverRequest } from "@/lib/driver-requests";
 import { formatVnd } from "@/lib/labels";
-import { notifyRequestRejected } from "@/lib/zalo/notify";
 import { advanceTrip, cancelOrder, claimOrder, recordPayment, recordRefund, withdrawDriver } from "@/lib/orders";
 
 function done(id: string, message: string): ActionResult {
@@ -34,31 +32,18 @@ export async function adminApproveRequest(
   linkZalo: boolean,
 ): Promise<ActionResult> {
   const admin = await requireAdmin();
-  const request = await db.query.driverRequests.findFirst({
-    where: and(eq(schema.driverRequests.id, z.uuid().parse(requestId)), eq(schema.driverRequests.orderId, z.uuid().parse(orderId))),
+  const res = await approveDriverRequest(z.uuid().parse(requestId), admin.id, {
+    driverId: z.uuid().parse(driverId),
+    vehicleId: z.uuid().parse(vehicleId),
+    linkZalo: z.boolean().parse(linkZalo),
   });
-  if (request?.status !== "PENDING") return { ok: false, error: "Yêu cầu này đã được xử lý" };
-  const res = await claimOrder(
-    request.orderId,
-    z.uuid().parse(driverId),
-    z.uuid().parse(vehicleId),
-    { type: "ADMIN", id: admin.id },
-    { id: request.id, linkZalo: z.boolean().parse(linkZalo) },
-  );
   return res.ok ? done(orderId, "Đã duyệt và gán tài xế") : res;
 }
 
 export async function adminRejectRequest(orderId: string, requestId: string): Promise<ActionResult> {
-  await requireAdmin();
-  const r = schema.driverRequests;
-  const [row] = await db
-    .update(r)
-    .set({ status: "REJECTED" })
-    .where(and(eq(r.id, z.uuid().parse(requestId)), eq(r.orderId, z.uuid().parse(orderId)), eq(r.status, "PENDING")))
-    .returning({ id: r.id });
-  if (!row) return { ok: false, error: "Yêu cầu này đã được xử lý" };
-  notifyRequestRejected(row.id);
-  return done(orderId, "Đã từ chối, tài xế được báo qua Zalo");
+  const admin = await requireAdmin();
+  const res = await rejectDriverRequest(z.uuid().parse(requestId), admin.name);
+  return res.ok ? done(orderId, "Đã từ chối, tài xế được báo qua Zalo") : res;
 }
 
 const PaymentSchema = z.object({

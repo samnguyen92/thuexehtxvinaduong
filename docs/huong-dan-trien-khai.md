@@ -55,6 +55,8 @@ ADMIN_NAME=Quản trị viên
 ADMIN_PASSWORD=<mật khẩu đăng nhập admin, ít nhất 8 ký tự>
 ```
 
+`ADMIN_PASSWORD` chỉ dùng lúc tạo tài khoản lần đầu. Đổi mật khẩu sau này: **Cài đặt → Mật khẩu đăng nhập** trong trang quản trị (sửa file `.env` không có tác dụng).
+
 Chạy:
 
 ```bash
@@ -127,6 +129,7 @@ Không có cron thì việc huỷ vẫn chạy mỗi khi có người mở trang
 7. **Zalo OA:** kết nối OA để tự báo đơn cho tài xế và khách, xem [huong-dan-zalo-oa.md](huong-dan-zalo-oa.md).
 8. **Thanh toán tự động:** nối Sepay để đơn tự xác nhận khi khách chuyển khoản, xem [huong-dan-sepay.md](huong-dan-sepay.md).
 9. **AI đặt xe:** dán key OpenRouter (dùng chung với chatbot) để AI trả lời khách nhắn Zalo OA, xem [huong-dan-ai-dat-xe.md](huong-dan-ai-dat-xe.md).
+10. **Telegram:** nối bot để báo việc vào nhóm nhân viên, duyệt tài xế ngay trong nhóm, xem [huong-dan-telegram.md](huong-dan-telegram.md).
 
 ## 9. Chạy thử trước khi mở cho khách
 

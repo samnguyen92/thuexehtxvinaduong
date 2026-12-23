@@ -66,6 +66,8 @@ export type ChatStatus = "bot" | "waiting" | "human" | "closed";
 export type ChatRole = "user" | "bot" | "staff" | "system";
 export type DocumentSource = "file" | "url" | "text";
 export type ZaloTarget = "ORDER" | "DRIVER" | "ADMIN";
+export type TelegramEvent = "order_new" | "order_progress" | "no_driver" | "driver_request" | "chat" | "payment";
+export type TelegramRef = "request" | "chat";
 export type RefundAccount = { bankBin: string; bankName: string; accountNumber: string; accountName: string };
 
 // ---------- Quản trị ----------
@@ -78,6 +80,9 @@ export const users = pgTable("users", {
   active: boolean().notNull().default(true),
   /** Zalo của admin (liên kết qua OA) để nhận báo đơn mới, đơn chờ lâu. */
   zaloUserId: text().unique(),
+  /** Telegram của admin (liên kết qua bot) để bấm nút Duyệt, Tiếp nhận trong nhóm điều hành. */
+  telegramUserId: text().unique(),
+  telegramName: text(),
   lastLoginAt: timestamp({ withTimezone: true }),
   createdAt: createdAt(),
 });
@@ -434,6 +439,58 @@ export const zaloMessages = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("zalo_messages_order").on(t.orderId, t.createdAt), index("zalo_messages_created").on(t.createdAt)],
+);
+
+// ---------- Telegram ----------
+
+/** Mã dùng một lần: GROUP để liên kết nhóm nhận báo, ADMIN để gắn Telegram với tài khoản quản trị (targetId). */
+export const telegramLinkCodes = pgTable("telegram_link_codes", {
+  code: text().primaryKey(),
+  kind: text().$type<"GROUP" | "ADMIN">().notNull(),
+  targetId: uuid(),
+  expiresAt: timestamp({ withTimezone: true }).notNull(),
+  createdAt: createdAt(),
+});
+
+/** Nhóm Telegram của nhân viên HTX nhận báo việc. */
+export const telegramGroups = pgTable(
+  "telegram_groups",
+  {
+    id: id(),
+    chatId: text().notNull(),
+    /** Chủ đề trong nhóm dạng diễn đàn; chuỗi rỗng nếu không có. */
+    threadId: text().notNull().default(""),
+    title: text().notNull(),
+    /** Loại tin nhóm muốn nhận. */
+    events: jsonb().$type<TelegramEvent[]>().notNull(),
+    enabled: boolean().notNull().default(true),
+    lastSentAt: timestamp({ withTimezone: true }),
+    lastError: text(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("telegram_groups_chat").on(t.chatId, t.threadId)],
+);
+
+/** Tin có nút bấm đã gửi vào nhóm, lưu lại để sửa khi việc đã được xử lý. */
+export const telegramMessages = pgTable(
+  "telegram_messages",
+  {
+    id: id(),
+    groupId: uuid()
+      .notNull()
+      .references(() => telegramGroups.id, { onDelete: "cascade" }),
+    chatId: text().notNull(),
+    messageId: integer().notNull(),
+    /** Việc của tin: yêu cầu nhận đơn (driver_requests) hoặc hội thoại (chat_conversations). */
+    refType: text().$type<TelegramRef>().notNull(),
+    refId: uuid().notNull(),
+    html: text().notNull(),
+    /** Đường dẫn trong trang quản trị của nút mở. */
+    path: text().notNull(),
+    state: text().notNull().default("open"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("telegram_messages_ref").on(t.refType, t.refId)],
 );
 
 // ---------- Chatbot trên website ----------

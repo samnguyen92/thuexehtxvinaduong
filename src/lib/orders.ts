@@ -256,7 +256,7 @@ export async function claimOrder(
 
   if (alreadyPaid) notifyConfirmed(orderId, true);
   else notifyAssigned(orderId);
-  notifyRequestsDecided(orderId, now);
+  notifyRequestsDecided(orderId, now, actor.type === "ADMIN" ? actor.id : undefined);
   return { ok: true };
 }
 

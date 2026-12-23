@@ -1,9 +1,12 @@
 import "server-only";
 import { createHash } from "node:crypto";
+import { after } from "next/server";
 import { and, count, desc, eq, gte, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { recordAiError, runWebAgent } from "@/lib/ai/booking-agent";
 import { getSetting } from "@/lib/settings";
+import { closeGroupMessages } from "@/lib/telegram/groups";
+import { formatTime } from "@/lib/time";
 import { notifyChat } from "@/lib/zalo/notify";
 
 type Lang = "vi" | "en";
@@ -76,7 +79,12 @@ async function handOff(conversationId: string, reason: string) {
     .returning({ id: c.id });
   if (!row) return;
   await addMessage(conversationId, "system", `Chuyển nhân viên: ${reason}`);
-  notifyChat(conversationId, `Khách chat trên website cần nhân viên: ${reason}`);
+  const last = await db.query.chatMessages.findFirst({
+    where: and(eq(m.conversationId, conversationId), eq(m.role, "user")),
+    orderBy: [desc(m.createdAt)],
+    columns: { content: true },
+  });
+  notifyChat(conversationId, `Khách chat trên website cần nhân viên: ${reason}${last ? `\nKhách nhắn: ${last.content.slice(0, 200)}` : ""}`, true);
 }
 
 export type SendResult = { ok: true } | { ok: false; reason: "disabled" | "rate" | "busy" };
@@ -123,7 +131,7 @@ export async function handleVisitorMessage(input: { hash: string; text: string; 
     await db.insert(m).values({ conversationId: conv.id, role: "user", content: text });
     if (conv.status === "human") {
       // Chỉ báo ở tin chưa đọc đầu tiên, không báo từng tin.
-      if (conv.unreadCount === 1) notifyChat(conv.id, `Khách chat website nhắn: ${text.slice(0, 200)}`);
+      if (conv.unreadCount === 1) notifyChat(conv.id, `Khách chat website nhắn: ${text.slice(0, 200)}`, false);
       return { ok: true };
     }
     await answer(conv, text, lang, ipHash, today.n >= ai.webDailyLimit);
@@ -195,13 +203,17 @@ export async function chatsNeedingStaff() {
   return row?.n ?? 0;
 }
 
+/** Trả false nếu đã có người tiếp nhận trước. */
 export async function staffTakeOver(id: string, userId: string, userName: string) {
   const [row] = await db
     .update(c)
     .set({ status: "human", assignedTo: userId })
     .where(and(eq(c.id, id), ne(c.status, "human")))
     .returning({ id: c.id });
-  if (row) await addMessage(id, "system", `${userName} đã tiếp nhận`);
+  if (!row) return false;
+  await addMessage(id, "system", `${userName} đã tiếp nhận`);
+  after(() => closeGroupMessages("chat", [id], "human", `✅ ${userName} đã tiếp nhận lúc ${formatTime(new Date())}`));
+  return true;
 }
 
 export async function staffReply(id: string, userId: string, userName: string, text: string) {
@@ -216,7 +228,10 @@ export async function staffSetStatus(id: string, status: "bot" | "closed", userN
     .set({ status, unreadCount: 0, handoffReason: null })
     .where(and(eq(c.id, id), ne(c.status, status)))
     .returning({ id: c.id });
-  if (row) await addMessage(id, "system", status === "bot" ? `${userName} trả hội thoại cho AI` : `${userName} đóng hội thoại`);
+  if (!row) return;
+  const line = status === "bot" ? `${userName} trả hội thoại cho AI` : `${userName} đóng hội thoại`;
+  await addMessage(id, "system", line);
+  after(() => closeGroupMessages("chat", [id], status, `☑️ ${line}`));
 }
 
 export async function markChatRead(id: string) {

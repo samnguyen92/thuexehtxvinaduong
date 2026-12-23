@@ -1,4 +1,4 @@
-import { Banknote, Bot, Car, ClipboardList, FileText, MessageCircle, MessagesSquare, Route, Settings, Tags, Users, type LucideIcon } from "lucide-react";
+import { Banknote, Bot, Car, ClipboardList, FileText, MessageCircle, MessagesSquare, Route, Send, Settings, Tags, Users, type LucideIcon } from "lucide-react";
 
 export type NavItem = { href: string; label: string; icon: LucideIcon };
 
@@ -11,6 +11,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/admin/xe", label: "Xe", icon: Car },
   { href: "/admin/bang-gia", label: "Vùng & bảng giá", icon: Tags },
   { href: "/admin/zalo", label: "Zalo OA", icon: MessageCircle },
+  { href: "/admin/telegram", label: "Telegram", icon: Send },
   { href: "/admin/ai", label: "AI đặt xe", icon: Bot },
   { href: "/admin/tai-lieu", label: "Tài liệu cho AI", icon: FileText },
   { href: "/admin/cai-dat", label: "Cài đặt", icon: Settings },

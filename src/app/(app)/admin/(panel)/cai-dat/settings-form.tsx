@@ -12,11 +12,13 @@ export function SettingsForm({
   title,
   description,
   action,
+  submitLabel = "Lưu",
   children,
 }: {
   title: string;
   description?: string;
   action: (prev: ActionResult | undefined, fd: FormData) => Promise<ActionResult>;
+  submitLabel?: string;
   children: ReactNode;
 }) {
   const [state, onSubmit, pending] = useFormSubmit<ActionResult>(action, (res) => {
@@ -33,7 +35,7 @@ export function SettingsForm({
         {state && !state.ok && <p className="text-sm text-destructive">{state.error}</p>}
         <Button type="submit" disabled={pending}>
           {pending && <Loader2 className="animate-spin" />}
-          Lưu
+          {submitLabel}
         </Button>
       </div>
     </form>

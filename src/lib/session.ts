@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { cookies } from "next/headers";
 import { sealData, unsealData } from "iron-session";
 
@@ -11,7 +12,8 @@ const MAX_AGE: Record<Kind, number> = {
   driver: 60 * 60 * 24 * 30, // 30 ngày: tài xế mở từ điện thoại, không bắt đăng nhập lại thường xuyên
 };
 
-type SessionData = { id: string; expiresAt: number };
+/** `pw`: dấu vết mật khẩu lúc đăng nhập (chỉ phiên quản trị). Đổi mật khẩu thì các phiên cũ hết hiệu lực. */
+type SessionData = { id: string; expiresAt: number; pw?: string };
 
 function password() {
   const p = process.env.SESSION_PASSWORD;
@@ -19,21 +21,21 @@ function password() {
   return p;
 }
 
-async function read(kind: Kind): Promise<string | null> {
+async function read(kind: Kind): Promise<SessionData | null> {
   const raw = (await cookies()).get(SESSION_COOKIES[kind])?.value;
   if (!raw) return null;
   try {
     const data = await unsealData<Partial<SessionData>>(raw, { password: password(), ttl: MAX_AGE[kind] });
     if (!data.id || !data.expiresAt || data.expiresAt < Date.now()) return null;
-    return data.id;
+    return { id: data.id, expiresAt: data.expiresAt, pw: data.pw };
   } catch {
     return null;
   }
 }
 
-async function write(kind: Kind, id: string) {
+async function write(kind: Kind, id: string, pw?: string) {
   const maxAge = MAX_AGE[kind];
-  const sealed = await sealData({ id, expiresAt: Date.now() + maxAge * 1000 } satisfies SessionData, {
+  const sealed = await sealData({ id, pw, expiresAt: Date.now() + maxAge * 1000 } satisfies SessionData, {
     password: password(),
     ttl: maxAge,
   });
@@ -46,9 +48,13 @@ async function write(kind: Kind, id: string) {
   });
 }
 
-export const getAdminSessionId = () => read("admin");
-export const createAdminSession = (userId: string) => write("admin", userId);
-export const getDriverSessionId = () => read("driver");
+const passwordMark = (passwordHash: string) => createHash("sha256").update(passwordHash).digest("base64url").slice(0, 22);
+
+export const getAdminSession = () => read("admin");
+export const createAdminSession = (userId: string, passwordHash: string) => write("admin", userId, passwordMark(passwordHash));
+/** Phiên được tạo với đúng mật khẩu hiện tại (chưa đổi mật khẩu từ lúc đăng nhập). */
+export const sessionMatchesPassword = (session: { pw?: string }, passwordHash: string) => session.pw === passwordMark(passwordHash);
+export const getDriverSessionId = async () => (await read("driver"))?.id ?? null;
 export const createDriverSession = (driverId: string) => write("driver", driverId);
 
 export async function deleteSession(kind: Kind) {

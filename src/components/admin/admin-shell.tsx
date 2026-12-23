@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronsUpDown, LogOut, Menu } from "lucide-react";
+import { ChevronsUpDown, KeyRound, LogOut, Menu } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -71,7 +71,7 @@ function Nav({ badges, onNavigate }: { badges: Badges; onNavigate?: () => void }
   );
 }
 
-function UserMenu({ name, email }: ShellUser) {
+function UserMenu({ name, email, onNavigate }: ShellUser & { onNavigate?: () => void }) {
   const initials = name
     .split(/\s+/)
     .filter(Boolean)
@@ -99,6 +99,10 @@ function UserMenu({ name, email }: ShellUser) {
           </DropdownMenuLabel>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
+        <DropdownMenuItem render={<Link href="/admin/cai-dat#mat-khau" onClick={onNavigate} />}>
+          <KeyRound />
+          Đổi mật khẩu
+        </DropdownMenuItem>
         <DropdownMenuItem onClick={() => logout()}>
           <LogOut />
           Đăng xuất
@@ -116,7 +120,7 @@ function SidebarBody({ user, badges, onNavigate }: { user: ShellUser; badges: Ba
         <Nav badges={badges} onNavigate={onNavigate} />
       </div>
       <div className="border-t border-sidebar-border px-3 pt-3">
-        <UserMenu {...user} />
+        <UserMenu {...user} onNavigate={onNavigate} />
       </div>
     </div>
   );

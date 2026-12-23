@@ -2,13 +2,16 @@ import "server-only";
 import { after } from "next/server";
 import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte } from "drizzle-orm";
 import { db, schema } from "@/db";
-import type { ZaloTarget } from "@/db/schema";
+import type { TelegramEvent, ZaloTarget } from "@/db/schema";
 import { VEHICLE_LABELS, formatVnd } from "@/lib/labels";
 import { loadOrder, type FullOrder } from "@/lib/orders";
 import { formatPhone } from "@/lib/phone";
 import { getSetting } from "@/lib/settings";
 import { driverShareText } from "@/lib/share-text";
-import { formatDateTime } from "@/lib/time";
+import { chatButtons, requestButtons } from "@/lib/telegram/buttons";
+import { getTelegram } from "@/lib/telegram/client";
+import { alertGroups, closeGroupMessages, type GroupAlert } from "@/lib/telegram/groups";
+import { formatDateTime, formatTime } from "@/lib/time";
 import { getZalo, sendText, zaloReady } from "./client";
 
 /** Zalo chỉ cho OA gửi tin tư vấn trong 7 ngày kể từ lần người dùng tương tác gần nhất. */
@@ -49,6 +52,8 @@ type Recipient = { type: ZaloTarget; id: string | null; zaloUserId: string };
 
 /** Gửi một tin và ghi nhật ký. Không ném lỗi: thông báo hỏng không được làm hỏng nghiệp vụ. */
 export async function deliver(r: Recipient, kind: string, text: string, orderId: string | null = null) {
+  // Chưa kết nối OA (có thể chỉ dùng Telegram): không có gì để gửi, không ghi nhật ký.
+  if (!zaloReady(await getZalo())) return false;
   const contact = await db.query.zaloContacts.findFirst({ where: eq(schema.zaloContacts.zaloUserId, r.zaloUserId) });
   const log = (status: "sent" | "failed" | "skipped", error?: string) =>
     db.insert(schema.zaloMessages).values({
@@ -77,14 +82,13 @@ export async function deliver(r: Recipient, kind: string, text: string, orderId:
   }
 }
 
-/** Chạy việc gửi Zalo sau khi đã trả kết quả cho người dùng. */
-export function queueZalo(task: () => Promise<unknown>) {
+/** Chạy việc gửi thông báo (Zalo và nhóm Telegram) sau khi đã trả kết quả cho người dùng. */
+export function queueNotify(task: () => Promise<unknown>) {
   after(async () => {
     try {
-      if (!zaloReady(await getZalo())) return;
       await task();
     } catch (e) {
-      console.error("[zalo] Lỗi gửi thông báo:", e);
+      console.error("[notify] Lỗi gửi thông báo:", e);
     }
   });
 }
@@ -112,8 +116,45 @@ const customerOf = (o: FullOrder): Recipient | null =>
 const driverOf = (o: FullOrder): Recipient | null =>
   o.driver?.zaloUserId ? { type: "DRIVER", id: o.driver.id, zaloUserId: o.driver.zaloUserId } : null;
 
-async function sendAll(list: (Recipient | null)[], kind: string, text: string, orderId: string) {
+async function sendAll(list: (Recipient | null)[], kind: string, text: string, orderId: string | null) {
   for (const r of list) if (r) await deliver(r, kind, text, orderId);
+}
+
+/** Loại tin admin → bộ lọc và dòng đầu của tin trong nhóm điều hành Telegram. */
+const GROUP_KINDS = {
+  new_order: ["order_new", "🆕 Đơn mới"],
+  empty_trip_booked: ["order_new", "🆕 Khách đặt chuyến tài xế đăng"],
+  driver_request: ["driver_request", "🙋 Tài xế xin nhận đơn"],
+  no_driver: ["no_driver", "⏰ Chờ lâu chưa có tài xế"],
+  assigned: ["order_progress", "🚗 Có tài xế nhận đơn"],
+  driver_withdrew: ["order_progress", "⚠️ Tài xế bỏ chuyến"],
+  cancelled: ["order_progress", "🚫 Đơn bị huỷ"],
+  confirmed: ["payment", "💰 Khách đã thanh toán"],
+  payment_short: ["payment", "⚠️ Khách chuyển thiếu"],
+  payment_refund: ["payment", "↩️ Cần hoàn tiền"],
+  refund_account: ["payment", "↩️ Khách gửi tài khoản nhận hoàn"],
+  bank_unmatched: ["payment", "❓ Tiền vào chưa rõ đơn"],
+  chat_handoff: ["chat", "💬 Khách chat website"],
+} as const satisfies Record<string, readonly [TelegramEvent, string]>;
+type AdminKind = keyof typeof GROUP_KINDS;
+
+const orderPath = (o: { id: string }) => `/admin/don-hang/${o.id}`;
+
+const tellGroup = (kind: AdminKind, text: string, path: string, action?: GroupAlert["action"]) =>
+  alertGroups({ event: GROUP_KINDS[kind][0], title: GROUP_KINDS[kind][1], text, path, action });
+
+/** Báo admin qua Zalo cá nhân và nhóm điều hành Telegram. `path`: trang quản trị cần mở. */
+async function tellAdmins(
+  kind: AdminKind,
+  text: string,
+  path: string,
+  opts: { orderId?: string; linkLabel?: string; groupText?: string; action?: GroupAlert["action"] } = {},
+) {
+  const link = `${opts.linkLabel ? `${opts.linkLabel} ` : ""}${appUrl()}${path}`;
+  await Promise.all([
+    tellGroup(kind, opts.groupText ?? text, path, opts.action),
+    admins().then((list) => sendAll(list, kind, `${text}\n${link}`, opts.orderId ?? null)),
+  ]);
 }
 
 // ---------- Nội dung ----------
@@ -162,17 +203,21 @@ export function customerLinkedText(o: FullOrder) {
 // ---------- Sự kiện đơn ----------
 
 export function notifyOrderCreated(orderId: string) {
-  queueZalo(async () => {
+  queueNotify(async () => {
     const o = await loadOrder({ id: orderId });
     if (!o) return;
-    const drivers = await activeDrivers();
+    const summary = `${o.code}: ${route(o)} · ${formatDateTime(o.pickupTime)}\nGiá ${formatVnd(o.totalPrice)} (tham khảo ${formatVnd(o.referencePrice)})`;
+    const [drivers] = await Promise.all([
+      activeDrivers(),
+      tellGroup("new_order", `${summary}\n${VEHICLE_LABELS[o.vehicleType]} · ${o.passengerCount} khách`, orderPath(o)),
+    ]);
     await sendAll(drivers, "new_order", forDrivers(o), o.id);
-    await sendAll(await admins(), "new_order", `Đơn mới ${o.code}\n${route(o)} · ${formatDateTime(o.pickupTime)}\nGiá ${formatVnd(o.totalPrice)} (tham khảo ${formatVnd(o.referencePrice)})\nĐã báo ${drivers.length} tài xế qua Zalo.\n${appUrl()}/admin/don-hang/${o.id}`, o.id);
+    await sendAll(await admins(), "new_order", `Đơn mới ${summary}\nĐã báo ${drivers.length} tài xế qua Zalo.\n${appUrl()}${orderPath(o)}`, o.id);
   });
 }
 
 export function notifyPriceRaised(orderId: string) {
-  queueZalo(async () => {
+  queueNotify(async () => {
     const o = await loadOrder({ id: orderId });
     if (!o || o.status !== "PENDING_DRIVER") return;
     await sendAll(await activeDrivers(), "price_raised", forDrivers(o, "⬆️ KHÁCH TĂNG GIÁ"), o.id);
@@ -180,7 +225,7 @@ export function notifyPriceRaised(orderId: string) {
 }
 
 export function notifyAssigned(orderId: string) {
-  queueZalo(async () => {
+  queueNotify(async () => {
     const o = await loadOrder({ id: orderId });
     if (!o || o.status !== "DRIVER_ASSIGNED") return;
     const deadline = o.paymentDeadline ? ` trước ${formatDateTime(o.paymentDeadline).slice(-5)}` : "";
@@ -195,29 +240,29 @@ export function notifyAssigned(orderId: string) {
       ].join("\n"),
       o.id,
     );
-    await sendAll(await admins(), "assigned", `${o.driver?.fullName ?? "Tài xế"} đã nhận đơn ${o.code} (${route(o)}). Chờ khách chuyển khoản.`, o.id);
+    await tellAdmins("assigned", `${o.driver?.fullName ?? "Tài xế"} đã nhận đơn ${o.code} (${route(o)}). Chờ khách chuyển khoản.`, orderPath(o), { orderId: o.id });
   });
 }
 
 /** Có người nhắn NHAN vào OA: báo admin vào duyệt. */
 export function notifyDriverRequest(requestId: string) {
-  queueZalo(async () => {
+  queueNotify(async () => {
     const r = await db.query.driverRequests.findFirst({ where: eq(schema.driverRequests.id, requestId), with: { driver: true } });
     const o = r && (await loadOrder({ id: r.orderId }));
     if (!r || !o || r.status !== "PENDING" || o.status !== "PENDING_DRIVER") return;
     const who = r.driver ? `${r.driver.fullName} · ${formatPhone(r.driver.phone)} (tài xế HTX)` : `Tài xế chưa có tài khoản: ${r.info ?? "chưa gửi thông tin"}`;
-    await sendAll(
-      await admins(),
-      "driver_request",
-      `Xin nhận đơn ${o.code} (${route(o)}, ${formatDateTime(o.pickupTime)}).\n${who}\nDuyệt tại: ${appUrl()}/admin/don-hang/${o.id}`,
-      o.id,
-    );
+    await tellAdmins("driver_request", `Xin nhận đơn ${o.code} (${route(o)}, ${formatDateTime(o.pickupTime)}).\n${who}`, orderPath(o), {
+      orderId: o.id,
+      linkLabel: "Duyệt tại:",
+      groupText: `Đơn ${o.code}: ${route(o)} · ${formatDateTime(o.pickupTime)}\n${VEHICLE_LABELS[o.vehicleType]} · tài xế nhận ${formatVnd(o.driverNetIncome)}\n${who}`,
+      action: { type: "request", id: r.id, rows: requestButtons(r.id, Boolean(r.driver)) },
+    });
   });
 }
 
 /** Đơn vừa có tài xế: báo kết quả cho những người đã xin nhận đơn (cập nhật từ thời điểm `since`). */
-export function notifyRequestsDecided(orderId: string, since: Date) {
-  queueZalo(async () => {
+export function notifyRequestsDecided(orderId: string, since: Date, adminId?: string) {
+  queueNotify(async () => {
     const o = await loadOrder({ id: orderId });
     if (!o) return;
     const rows = await db.query.driverRequests.findMany({
@@ -227,6 +272,14 @@ export function notifyRequestsDecided(orderId: string, since: Date) {
         gte(schema.driverRequests.updatedAt, since),
       ),
     });
+    const admin = adminId ? await db.query.users.findFirst({ where: eq(schema.users.id, adminId), columns: { name: true } }) : null;
+    const taken = `${o.driver?.fullName ?? "tài xế"}${o.vehicle ? ` · ${o.vehicle.licensePlate}` : ""}`;
+    const by = admin ? `${admin.name} đã duyệt` : "Đã giao đơn";
+    const idsOf = (status: string) => rows.filter((r) => r.status === status).map((r) => r.id);
+    await Promise.all([
+      closeGroupMessages("request", idsOf("APPROVED"), "approved", `✅ ${by} lúc ${formatTime(new Date())}: ${taken}`),
+      closeGroupMessages("request", idsOf("CLOSED"), "closed", `☑️ Đơn đã giao cho người khác: ${taken}`),
+    ]);
     for (const r of rows) {
       await deliver(
         { type: "DRIVER", id: r.driverId, zaloUserId: r.zaloUserId },
@@ -241,10 +294,11 @@ export function notifyRequestsDecided(orderId: string, since: Date) {
 }
 
 /** Admin từ chối một yêu cầu nhận đơn. */
-export function notifyRequestRejected(requestId: string) {
-  queueZalo(async () => {
+export function notifyRequestRejected(requestId: string, adminName: string) {
+  queueNotify(async () => {
     const r = await db.query.driverRequests.findFirst({ where: eq(schema.driverRequests.id, requestId), with: { order: { columns: { code: true } } } });
     if (!r) return;
+    await closeGroupMessages("request", [r.id], "rejected", `❌ ${adminName} đã từ chối lúc ${formatTime(new Date())}`);
     await deliver(
       { type: "DRIVER", id: r.driverId, zaloUserId: r.zaloUserId },
       "request_decided",
@@ -256,7 +310,7 @@ export function notifyRequestRejected(requestId: string) {
 
 /** Khách đặt chuyến xe rỗng: báo tài xế đã đăng chuyến và admin; khách (nếu đặt qua Zalo) nhận link thanh toán. */
 export function notifyEmptyTripBooked(orderId: string) {
-  queueZalo(async () => {
+  queueNotify(async () => {
     const o = await loadOrder({ id: orderId });
     if (!o || o.status !== "DRIVER_ASSIGNED") return;
     const deadline = o.paymentDeadline ? ` trước ${formatDateTime(o.paymentDeadline).slice(-5)}` : "";
@@ -277,20 +331,27 @@ export function notifyEmptyTripBooked(orderId: string) {
       `Có khách đặt chuyến bạn đã đăng: ${o.code} (${route(o)}), đón ${formatDateTime(o.pickupTime)}, ${o.passengerCount} khách, giá ${formatVnd(o.totalPrice)} (bạn nhận ${formatVnd(o.driverNetIncome)}). Chờ khách chuyển khoản, HTX sẽ báo khi xác nhận.`,
       o.id,
     );
-    await sendAll(
-      await admins(),
+    await tellAdmins(
       "empty_trip_booked",
-      `Khách đặt chuyến đã đăng của ${o.driver?.fullName ?? "tài xế"}: ${o.code} (${route(o)}), ${formatVnd(o.totalPrice)}. Chờ khách chuyển khoản.\n${appUrl()}/admin/don-hang/${o.id}`,
-      o.id,
+      `Khách đặt chuyến đã đăng của ${o.driver?.fullName ?? "tài xế"}: ${o.code} (${route(o)}), ${formatVnd(o.totalPrice)}. Chờ khách chuyển khoản.`,
+      orderPath(o),
+      { orderId: o.id },
     );
   });
 }
 
 export function notifyConfirmed(orderId: string, reassigned = false) {
-  queueZalo(async () => {
+  queueNotify(async () => {
     const o = await loadOrder({ id: orderId });
     if (!o || o.status !== "CONFIRMED") return;
     const remaining = o.totalPrice - o.amountPaid;
+    await tellGroup(
+      "confirmed",
+      reassigned
+        ? `Đơn ${o.code} (${route(o)}) đã có tài xế mới: ${o.driver?.fullName ?? ""}. Khách đã trả ${formatVnd(o.amountPaid)} từ trước, chuyến chốt luôn.`
+        : `Đã nhận ${formatVnd(o.amountPaid)} cho đơn ${o.code} (${route(o)}, ${formatDateTime(o.pickupTime)}). Chuyến đã chốt với ${o.driver?.fullName ?? "tài xế"}.`,
+      orderPath(o),
+    );
     await sendAll(
       [customerOf(o)],
       "confirmed",
@@ -324,7 +385,7 @@ export function notifyConfirmed(orderId: string, reassigned = false) {
 
 /** Tài xế bỏ chuyến: báo khách, báo tài xế cũ (kèm phí huỷ), mở lại đơn cho tài xế khác và báo admin. */
 export function notifyReleased(orderId: string, prevDriverId: string, penalty: number) {
-  queueZalo(async () => {
+  queueNotify(async () => {
     const o = await loadOrder({ id: orderId });
     if (!o || o.status !== "PENDING_DRIVER") return;
     await sendAll(
@@ -350,17 +411,17 @@ export function notifyReleased(orderId: string, prevDriverId: string, penalty: n
     }
     const others = (await activeDrivers()).filter((d) => d.id !== prevDriverId);
     await sendAll(others, "reopened", forDrivers(o, "🔁 ĐƠN MỞ LẠI"), o.id);
-    await sendAll(
-      await admins(),
+    await tellAdmins(
       "driver_withdrew",
-      `${prev?.fullName ?? "Tài xế"} bỏ chuyến ${o.code} (${route(o)}, ${formatDateTime(o.pickupTime)}). Đơn mở lại${o.amountPaid > 0 ? `, khách đã trả ${formatVnd(o.amountPaid)}` : ""}.\n${appUrl()}/admin/don-hang/${o.id}`,
-      o.id,
+      `${prev?.fullName ?? "Tài xế"} bỏ chuyến ${o.code} (${route(o)}, ${formatDateTime(o.pickupTime)}). Đơn mở lại${o.amountPaid > 0 ? `, khách đã trả ${formatVnd(o.amountPaid)}` : ""}.`,
+      orderPath(o),
+      { orderId: o.id },
     );
   });
 }
 
 export function notifyCancelled(orderId: string, driverId: string | null) {
-  queueZalo(async () => {
+  queueNotify(async () => {
     const o = await loadOrder({ id: orderId });
     if (!o || o.status !== "CANCELLED") return;
     const waiting = await db
@@ -368,6 +429,7 @@ export function notifyCancelled(orderId: string, driverId: string | null) {
       .set({ status: "CLOSED" })
       .where(and(eq(schema.driverRequests.orderId, o.id), eq(schema.driverRequests.status, "PENDING")))
       .returning();
+    await closeGroupMessages("request", waiting.map((r) => r.id), "closed", "🚫 Đơn đã huỷ");
     for (const r of waiting) {
       await deliver({ type: "DRIVER", id: r.driverId, zaloUserId: r.zaloUserId }, "request_decided", `Đơn ${o.code} đã huỷ nên không cần tài xế nữa. Xem đơn khác: ${appUrl()}/tai-xe`, o.id);
     }
@@ -389,18 +451,18 @@ export function notifyCancelled(orderId: string, driverId: string | null) {
       await sendAll([driverOf(o)], "cancelled", `Chuyến ${o.code} (${route(o)}, ${formatDateTime(o.pickupTime)}) đã huỷ. ${reason}`, o.id);
     }
     if (o.cancelledBy !== "ADMIN") {
-      await sendAll(
-        await admins(),
+      await tellAdmins(
         "cancelled",
-        `Đơn ${o.code} đã huỷ (${o.cancelledBy === "CUSTOMER" ? "khách huỷ" : "hệ thống"}). ${reason}${o.refundAmount > 0 ? `\nCần hoàn cho khách ${formatVnd(o.refundAmount)}.` : ""}${o.forfeitAmount > 0 ? `\nHTX giữ ${formatVnd(o.forfeitAmount)} cọc.` : ""}\n${appUrl()}/admin/don-hang/${o.id}`,
-        o.id,
+        `Đơn ${o.code} đã huỷ (${o.cancelledBy === "CUSTOMER" ? "khách huỷ" : "hệ thống"}). ${reason}${o.refundAmount > 0 ? `\nCần hoàn cho khách ${formatVnd(o.refundAmount)}.` : ""}${o.forfeitAmount > 0 ? `\nHTX giữ ${formatVnd(o.forfeitAmount)} cọc.` : ""}`,
+        orderPath(o),
+        { orderId: o.id },
       );
     }
   });
 }
 
 export function notifyRefunded(orderId: string) {
-  queueZalo(async () => {
+  queueNotify(async () => {
     const o = await loadOrder({ id: orderId });
     if (!o) return;
     await sendAll(
@@ -413,21 +475,25 @@ export function notifyRefunded(orderId: string) {
 }
 
 export function notifyRefundAccount(orderId: string) {
-  queueZalo(async () => {
+  queueNotify(async () => {
     const o = await loadOrder({ id: orderId });
     if (!o?.refundAccount) return;
-    await sendAll(
-      await admins(),
+    await tellAdmins(
       "refund_account",
-      `Khách đơn ${o.code} đã gửi tài khoản nhận hoàn ${formatVnd(o.refundAmount - o.refundedAmount)}: ${o.refundAccount.bankName} ${o.refundAccount.accountNumber} (${o.refundAccount.accountName}).\n${appUrl()}/admin/don-hang/${o.id}`,
-      o.id,
+      `Khách đơn ${o.code} đã gửi tài khoản nhận hoàn ${formatVnd(o.refundAmount - o.refundedAmount)}: ${o.refundAccount.bankName} ${o.refundAccount.accountNumber} (${o.refundAccount.accountName}).`,
+      orderPath(o),
+      {
+        orderId: o.id,
+        // Không đưa số tài khoản của khách vào nhóm chat.
+        groupText: `Đơn ${o.code}: cần hoàn ${formatVnd(o.refundAmount - o.refundedAmount)}. Xem tài khoản nhận tiền trong trang quản trị.`,
+      },
     );
   });
 }
 
 /** Khách chuyển chưa đủ số cần thanh toán. */
 export function notifyPaymentShort(orderId: string, received: number, shortBy: number) {
-  queueZalo(async () => {
+  queueNotify(async () => {
     const o = await loadOrder({ id: orderId });
     if (!o) return;
     await sendAll(
@@ -436,18 +502,18 @@ export function notifyPaymentShort(orderId: string, received: number, shortBy: n
       `HTX đã nhận ${formatVnd(received)} cho chuyến ${o.code}, còn thiếu ${formatVnd(shortBy)}. Vui lòng chuyển nốt (nội dung ${o.code}) để giữ chuyến: ${trackingUrl(o)}`,
       o.id,
     );
-    await sendAll(
-      await admins(),
+    await tellAdmins(
       "payment_short",
-      `Đơn ${o.code}: khách chuyển ${formatVnd(received)}, còn thiếu ${formatVnd(shortBy)}.\n${appUrl()}/admin/don-hang/${o.id}`,
-      o.id,
+      `Đơn ${o.code}: khách chuyển ${formatVnd(received)}, còn thiếu ${formatVnd(shortBy)}.`,
+      orderPath(o),
+      { orderId: o.id },
     );
   });
 }
 
 /** Khách chuyển dư, hoặc chuyển vào đơn đã huỷ: HTX cần hoàn. */
 export function notifyPaymentToRefund(orderId: string, received: number) {
-  queueZalo(async () => {
+  queueNotify(async () => {
     const o = await loadOrder({ id: orderId });
     if (!o) return;
     const left = o.refundAmount - o.refundedAmount;
@@ -459,34 +525,31 @@ export function notifyPaymentToRefund(orderId: string, received: number) {
       `HTX đã nhận ${formatVnd(received)} cho chuyến ${o.code} (${why}). HTX sẽ hoàn cho bạn ${formatVnd(left)}. Vui lòng nhập số tài khoản nhận tiền tại: ${trackingUrl(o)}`,
       o.id,
     );
-    await sendAll(
-      await admins(),
+    await tellAdmins(
       "payment_refund",
-      `Đơn ${o.code}: khách chuyển ${formatVnd(received)} (${why}). Cần hoàn ${formatVnd(left)}.\n${appUrl()}/admin/don-hang/${o.id}`,
-      o.id,
+      `Đơn ${o.code}: khách chuyển ${formatVnd(received)} (${why}). Cần hoàn ${formatVnd(left)}.`,
+      orderPath(o),
+      { orderId: o.id },
     );
   });
 }
 
-/** Khách ở khung chat website cần nhân viên, hoặc nhắn tiếp khi nhân viên đã tiếp nhận. */
-export function notifyChat(conversationId: string, text: string) {
-  queueZalo(async () => {
-    for (const r of await admins()) {
-      await deliver(r, "chat_handoff", `${text.slice(0, 500)}\nTrả lời tại: ${appUrl()}/admin/chat/${conversationId}`);
-    }
+/** Khách ở khung chat website cần nhân viên, hoặc nhắn tiếp khi nhân viên đã tiếp nhận. `waiting`: chưa ai tiếp nhận. */
+export function notifyChat(conversationId: string, text: string, waiting: boolean) {
+  queueNotify(async () => {
+    await tellAdmins("chat_handoff", text.slice(0, 500), `/admin/chat/${conversationId}`, {
+      linkLabel: "Trả lời tại:",
+      action: waiting ? { type: "chat", id: conversationId, rows: chatButtons(conversationId) } : undefined,
+    });
   });
 }
 
 /** Tiền vào tài khoản HTX nhưng nội dung không có mã đơn. */
 export function notifyBankUnmatched(amount: number, content: string) {
-  queueZalo(async () => {
-    for (const r of await admins()) {
-      await deliver(
-        r,
-        "bank_unmatched",
-        `Tiền vào ${formatVnd(amount)} chưa khớp đơn nào. Nội dung: "${content.slice(0, 120)}".\nGán đơn tại ${appUrl()}/admin/thanh-toan`,
-      );
-    }
+  queueNotify(async () => {
+    await tellAdmins("bank_unmatched", `Tiền vào ${formatVnd(amount)} chưa khớp đơn nào. Nội dung: "${content.slice(0, 120)}".`, "/admin/thanh-toan", {
+      linkLabel: "Gán đơn tại",
+    });
   });
 }
 
@@ -498,7 +561,8 @@ export function notifyBankUnmatched(amount: number, content: string) {
  * - Tài xế/admin sắp hết 7 ngày kể từ lần nhắn OA cuối: nhắc nhắn lại để không lỡ đơn.
  */
 export async function runZaloReminders() {
-  if (!zaloReady(await getZalo())) return { remind: 0, trip: 0, keepalive: 0 };
+  const [zalo, telegram] = await Promise.all([getZalo(), getTelegram()]);
+  if (!zaloReady(zalo) && !telegram.botToken) return { remind: 0, trip: 0, keepalive: 0 };
   const rules = await getSetting("booking_rules");
   const now = Date.now();
 
@@ -514,7 +578,6 @@ export async function runZaloReminders() {
       ),
     )
     .returning({ id: schema.orders.id });
-  const adminList = await admins();
   for (const { id } of due) {
     const o = await loadOrder({ id });
     if (!o) continue;
@@ -531,7 +594,7 @@ export async function runZaloReminders() {
       ].join("\n"),
       o.id,
     );
-    await sendAll(adminList, "no_driver", `Đơn ${o.code} (${route(o)}, ${formatDateTime(o.pickupTime)}) chờ ${minutes} phút chưa có tài xế.\n${appUrl()}/admin/don-hang/${o.id}`, o.id);
+    await tellAdmins("no_driver", `Đơn ${o.code} (${route(o)}, ${formatDateTime(o.pickupTime)}) chờ ${minutes} phút chưa có tài xế.`, orderPath(o), { orderId: o.id });
   }
 
   const trips = await db
@@ -565,7 +628,7 @@ export async function runZaloReminders() {
     );
   }
 
-  return { remind: due.length, trip: trips.length, keepalive: await keepAlive(now) };
+  return { remind: due.length, trip: trips.length, keepalive: zaloReady(zalo) ? await keepAlive(now) : 0 };
 }
 
 /** Một lần cho mỗi đợt im lặng: tài xế/admin đã 6 ngày chưa nhắn OA. */

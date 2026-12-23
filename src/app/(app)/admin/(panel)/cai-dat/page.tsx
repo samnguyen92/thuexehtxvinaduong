@@ -3,15 +3,18 @@ import { Field } from "@/components/form-field";
 import { PageHeader } from "@/components/page-header";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { requireAdmin } from "@/lib/auth";
 import { BANKS } from "@/lib/banks";
 import { getSetting } from "@/lib/settings";
 import { saveBank, saveCompany, saveRules } from "./actions";
+import { PasswordForm } from "./password-form";
 import { SettingsForm } from "./settings-form";
 
 export const metadata: Metadata = { title: "Cài đặt" };
 
 export default async function SettingsPage() {
-  const [company, bank, rules] = await Promise.all([
+  const [admin, company, bank, rules] = await Promise.all([
+    requireAdmin(),
     getSetting("company"),
     getSetting("bank"),
     getSetting("booking_rules"),
@@ -105,6 +108,10 @@ export default async function SettingsPage() {
             <Input name="emptyTripMinPercent" inputMode="numeric" defaultValue={rules.emptyTripMinPercent} />
           </Field>
         </SettingsForm>
+
+        <div id="mat-khau" className="scroll-mt-20">
+          <PasswordForm email={admin.email} />
+        </div>
       </div>
     </>
   );

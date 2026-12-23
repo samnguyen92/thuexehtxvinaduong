@@ -27,6 +27,7 @@ Triển khai: xem [docs/huong-dan-trien-khai.md](docs/huong-dan-trien-khai.md).
 - [x] **GĐ 2** – Zalo OA riêng: báo đơn mới cho tài xế, thông báo cho khách và admin, nhắc tăng giá, nhắc chuyến ([hướng dẫn](docs/huong-dan-zalo-oa.md)).
 - [x] **GĐ 3** – Luật huỷ 24 giờ, hoàn cọc, công nợ tài xế, đưa đơn lại cho tài xế khác (xem [Huỷ đơn, hoàn tiền, công nợ](#huỷ-đơn-hoàn-tiền-công-nợ)).
 - [x] **GĐ 4** – Sepay tự xác nhận chuyển khoản ([hướng dẫn](docs/huong-dan-sepay.md)), chuyến tài xế đăng, AI đặt xe qua Zalo ([hướng dẫn](docs/huong-dan-ai-dat-xe.md)).
+- [ ] **Telegram** – đã có bot báo nhóm điều hành, nút Duyệt / Từ chối / Tiếp nhận ([hướng dẫn](docs/huong-dan-telegram.md)); còn nhóm tài xế và AI đặt xe qua Telegram.
 
 ## Các trang
 

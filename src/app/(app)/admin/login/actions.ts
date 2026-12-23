@@ -28,7 +28,7 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
   if (!user.active) return { error: "Tài khoản đã bị khoá", email };
 
   await db.update(schema.users).set({ lastLoginAt: new Date() }).where(eq(schema.users.id, user.id));
-  await createAdminSession(user.id);
+  await createAdminSession(user.id, user.passwordHash);
   redirect("/admin");
 }
 
