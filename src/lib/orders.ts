@@ -6,8 +6,9 @@ import type { OrderStatus, PaymentMode, RefundAccount, VehicleType } from "@/db/
 import { cancelSettlement } from "./cancel-policy";
 import { releaseEmptyTrip, retireEmptyTrip } from "./empty-trip-state";
 import { VEHICLE_SEATS, isBookableVehicle } from "./labels";
-import { defaultPaymentMode, maxDiscountOf, minOfferPrice, priceBreakdown } from "./pricing";
+import { defaultPaymentMode, maxDiscountOf, minOfferPrice, priceBreakdown, returnLegPrice, returnOfferOf, returnWindow } from "./pricing";
 import { getSetting } from "./settings";
+import { formatDateTime } from "./time";
 import {
   notifyAssigned,
   notifyCancelled,
@@ -63,6 +64,8 @@ export type NewOrderInput = {
   destinationZoneId: string;
   vehicleType: VehicleType;
   pickupTime: Date;
+  /** Giờ về nếu đặt khứ hồi; offeredPrice khi đó là giá cả hai chiều. */
+  returnTime?: Date | null;
   offeredPrice: number;
   fullName: string;
   phone: string;
@@ -91,14 +94,35 @@ export async function createOrder(input: NewOrderInput): Promise<Result<{ code: 
   });
   if (!route) return { ok: false, error: "Tuyến hoặc hạng xe này hiện chưa nhận đặt" };
 
+  // Khứ hồi: giá tham khảo = chiều đi + chiều về đã giảm.
+  let referencePrice = route.basePrice;
+  if (input.returnTime) {
+    const offer = returnOfferOf(rules);
+    if (!offer) return { ok: false, error: "Hiện chưa nhận đặt khứ hồi, vui lòng đặt từng chiều" };
+    const back = await db.query.routePrices.findFirst({
+      where: and(
+        eq(schema.routePrices.originZoneId, input.destinationZoneId),
+        eq(schema.routePrices.destinationZoneId, input.originZoneId),
+        eq(schema.routePrices.vehicleType, input.vehicleType),
+        eq(schema.routePrices.active, true),
+      ),
+    });
+    if (!back) return { ok: false, error: "Tuyến này chưa nhận đặt khứ hồi, vui lòng đặt từng chiều" };
+    const { earliest, latest } = returnWindow(input.pickupTime, route.durationMinutes, offer.maxDays);
+    if (input.returnTime < earliest || input.returnTime > latest) {
+      return { ok: false, error: `Giờ về phải từ ${formatDateTime(earliest)} đến ${formatDateTime(latest)}` };
+    }
+    referencePrice += returnLegPrice(back.basePrice, offer.discountPercent);
+  }
+
   const maxDiscount = maxDiscountOf(rules);
   // Không cho trả giá: đúng giá bảng, kể cả khi trang khách đang mở từ trước lúc đổi giá.
-  if (maxDiscount === 0 && input.offeredPrice !== route.basePrice) {
-    return { ok: false, error: `Giá chuyến này là ${route.basePrice.toLocaleString("vi-VN")}đ, vui lòng tải lại trang để đặt đúng giá` };
+  if (maxDiscount === 0 && input.offeredPrice !== referencePrice) {
+    return { ok: false, error: `Giá chuyến này là ${referencePrice.toLocaleString("vi-VN")}đ, vui lòng tải lại trang để đặt đúng giá` };
   }
-  const min = minOfferPrice(route.basePrice, maxDiscount);
+  const min = minOfferPrice(referencePrice, maxDiscount);
   if (input.offeredPrice < min) return { ok: false, error: `Giá đề xuất thấp nhất là ${min.toLocaleString("vi-VN")}đ` };
-  if (input.offeredPrice > route.basePrice * 2) return { ok: false, error: "Giá đề xuất quá cao, vui lòng kiểm tra lại" };
+  if (input.offeredPrice > referencePrice * 2) return { ok: false, error: "Giá đề xuất quá cao, vui lòng kiểm tra lại" };
 
   const now = Date.now();
   if (input.pickupTime.getTime() < now + rules.minLeadHours * 3600_000) {
@@ -156,10 +180,11 @@ export async function createOrder(input: NewOrderInput): Promise<Result<{ code: 
         pickupAddress: input.pickupAddress,
         dropoffAddress: input.dropoffAddress,
         pickupTime: input.pickupTime,
+        returnTime: input.returnTime ?? null,
         vehicleType: input.vehicleType,
         passengerCount: input.passengerCount,
         note: input.note,
-        referencePrice: route.basePrice,
+        referencePrice,
         totalPrice: input.offeredPrice,
         feePercent: rules.feePercent,
         paymentMode,
@@ -174,7 +199,7 @@ export async function createOrder(input: NewOrderInput): Promise<Result<{ code: 
       type: "created",
       actor: input.source === "ADMIN" ? "ADMIN" : "CUSTOMER",
       toStatus: "PENDING_DRIVER",
-      data: { referencePrice: route.basePrice, offeredPrice: input.offeredPrice },
+      data: { referencePrice, offeredPrice: input.offeredPrice, ...(input.returnTime ? { roundTrip: true } : {}) },
     });
     return { code, id: order.id };
   });
@@ -226,7 +251,7 @@ export async function claimOrder(
   if (vehicle.vehicleType !== order.vehicleType) return { ok: false, error: "Xe không đúng hạng khách đặt" };
   if (order.status !== "PENDING_DRIVER") return { ok: false, error: "Đơn đã có tài xế khác nhận" };
 
-  const clash = await findClash(driverId, vehicleId, order.pickupTime, orderId);
+  const clash = await findClash(driverId, vehicleId, order.pickupTime, { until: order.returnTime, excludeOrderId: orderId });
   if (clash) return { ok: false, error: `Tài xế hoặc xe đã có chuyến ${clash.code} gần giờ này` };
 
   const now = new Date();
@@ -297,16 +322,24 @@ async function decideRequests(
   }
 }
 
-/** Xe/tài xế không được kẹt hai chuyến sát giờ nhau (±6 giờ). Trả chuyến bị trùng nếu có. */
-export async function findClash(driverId: string, vehicleId: string, time: Date, excludeOrderId?: string) {
+/**
+ * Xe/tài xế không được kẹt hai chuyến sát giờ nhau (±6 giờ). Trả chuyến bị trùng nếu có.
+ * Chuyến khứ hồi giữ xe suốt từ giờ đi tới giờ về (`until` với chuyến đang xét, return_time với chuyến đã có).
+ */
+export async function findClash(
+  driverId: string,
+  vehicleId: string,
+  time: Date,
+  { until, excludeOrderId }: { until?: Date | null; excludeOrderId?: string } = {},
+) {
   const window = 6 * 3600_000;
   return db.query.orders.findFirst({
     where: and(
       inArray(schema.orders.status, ACTIVE_STATUSES),
       excludeOrderId ? ne(schema.orders.id, excludeOrderId) : undefined,
       sql`(${schema.orders.vehicleId} = ${vehicleId} or ${schema.orders.driverId} = ${driverId})`,
-      gte(schema.orders.pickupTime, new Date(time.getTime() - window)),
-      lt(schema.orders.pickupTime, new Date(time.getTime() + window)),
+      gte(sql`coalesce(${schema.orders.returnTime}, ${schema.orders.pickupTime})`, new Date(time.getTime() - window).toISOString()),
+      lt(schema.orders.pickupTime, new Date((until ?? time).getTime() + window)),
     ),
     columns: { code: true },
   });

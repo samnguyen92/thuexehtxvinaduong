@@ -22,6 +22,13 @@ const BookingSchema = z.object({
     if (!d) ctx.addIssue({ code: "custom", message: "Chọn ngày giờ đón" });
     return d ?? new Date(0);
   }),
+  // Trống = một chiều.
+  returnTime: z.string().transform((v, ctx) => {
+    if (!v) return null;
+    const d = parseVnLocal(v);
+    if (!d) ctx.addIssue({ code: "custom", message: "Chọn ngày giờ về" });
+    return d;
+  }),
   offeredPrice: z.coerce.number().int("Giá không hợp lệ").positive("Giá không hợp lệ"),
   fullName: z.string().trim().min(2, "Nhập họ tên").max(100),
   phone: z.string().transform((v, ctx) => {
@@ -49,6 +56,7 @@ export async function bookTrip(_prev: BookingState, fd: FormData): Promise<Booki
     destinationZoneId: get("destinationZoneId"),
     vehicleType: get("vehicleType"),
     pickupTime: get("pickupTime"),
+    returnTime: get("returnTime"),
     offeredPrice: get("offeredPrice"),
     fullName: get("fullName"),
     phone: get("phone"),

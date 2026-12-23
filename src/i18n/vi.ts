@@ -1,5 +1,5 @@
 import { formatVnd } from "@/lib/labels";
-import { OFFER_STEP } from "@/lib/pricing";
+import { OFFER_STEP, type ReturnOffer } from "@/lib/pricing";
 
 /** Chữ hiển thị trên trang khách (tiếng Việt). Bản tiếng Anh ở en.ts phải có đủ các khoá này. */
 export const vi = {
@@ -63,10 +63,11 @@ export const vi = {
     titleAccent: "xe có phù hiệu",
     mobileTagline: "HTX vận tải có giấy tờ rõ ràng, đón tận nơi, giá trọn gói.",
     intro: "Bao trọn xe 4 chỗ, 7 chỗ có tài xế, không ghép khách. Hợp tác xã vận tải có giấy tờ rõ ràng và nhiều năm kinh nghiệm chạy đường dài.",
-    promises: (deposit: boolean) => [
+    promises: (deposit: boolean, returnPercent = 0) => [
       "Xe có phù hiệu xe hợp đồng, có hợp đồng vận chuyển cho từng chuyến",
       "Giá trọn gói đã gồm xăng, cầu đường, tài xế",
       deposit ? "Đặt xe chưa mất tiền, có tài xế nhận mới cọc" : "Không cần đặt cọc, đi xong mới trả tài xế",
+      ...(returnPercent > 0 ? [`Đặt khứ hồi, chiều về giảm ${returnPercent}%`] : []),
     ],
     bookTitle: "Đặt xe, xem giá ngay",
     noRoutes: "Hiện chưa mở tuyến nào. Vui lòng gọi hotline để đặt xe.",
@@ -114,7 +115,7 @@ export const vi = {
     },
     from: "từ",
     faqTitle: "Câu hỏi thường gặp",
-    faq: (r: { deposit: boolean; feePercent: number; freeCancelHours: number; minLeadHours: number }) => [
+    faq: (r: { deposit: boolean; feePercent: number; freeCancelHours: number; minLeadHours: number; returnOffer: ReturnOffer | null }) => [
       { id: "shared", q: "Có phải xe ghép không?", a: "Không. Bạn bao trọn cả xe, tài xế không đón thêm khách dọc đường." },
       { id: "included", q: "Giá đã gồm phí cầu đường và xăng chưa?", a: "Rồi. Giá trọn gói một chiều đã gồm xăng, phí cầu đường và tài xế." },
       { id: "door", q: "Có đón trả tận nhà không?", a: "Có. Bạn nhập địa chỉ đón và trả khi đặt, tài xế gọi hẹn điểm cụ thể trước giờ đón." },
@@ -132,6 +133,15 @@ export const vi = {
           ? `Huỷ trước giờ đón từ ${r.freeCancelHours} giờ trở lên được hoàn toàn bộ. Huỷ muộn hơn thì HTX giữ tiền cọc để bù cho tài xế.`
           : "Không mất phí. Bạn huỷ trên trang theo dõi đơn, càng sớm càng tốt để tài xế nhận chuyến khác.",
       },
+      ...(r.returnOffer
+        ? [
+            {
+              id: "roundtrip",
+              q: "Đặt khứ hồi được không?",
+              a: `Được. Bạn chọn Khứ hồi khi đặt, cùng một xe và tài xế chạy cả hai chiều${r.returnOffer.discountPercent > 0 ? `, chiều về giảm ${r.returnOffer.discountPercent}%` : ""}. Giờ về cách giờ đi tối đa ${r.returnOffer.maxDays} ngày.`,
+            },
+          ]
+        : []),
       { id: "lead", q: "Cần đặt trước bao lâu?", a: `Đặt trước giờ đón ít nhất ${r.minLeadHours} giờ. Đặt càng sớm càng dễ có tài xế.` },
       { id: "badge", q: "Làm sao biết xe có phù hiệu?", a: "Biển số và số phù hiệu ghi trong hợp đồng vận chuyển. Phù hiệu dán trên kính xe, bạn đối chiếu trước khi lên xe." },
     ],
@@ -149,6 +159,18 @@ export const vi = {
     chooseDateTime: "Chọn ngày và giờ đón",
     minLead: (h: number) => `Đặt trước ít nhất ${h} giờ.`,
     tooSoon: (h: number, earliest: string) => `Cần đặt trước ít nhất ${h} giờ: chọn giờ đón từ ${earliest} trở đi.`,
+    tripKind: "Loại chuyến",
+    oneWay: "Một chiều",
+    roundTrip: "Khứ hồi",
+    returnDiscount: (p: number) => `chiều về giảm ${p}%`,
+    returnTime: "Ngày giờ về",
+    chooseReturn: "Chọn ngày giờ về",
+    returnHint: (days: number) => `Cùng một xe và tài xế. Giờ về cách giờ đi tối đa ${days} ngày.`,
+    returnRange: (from: string, to: string) => `Chọn giờ về từ ${from} đến ${to}.`,
+    returnAddress: "Chiều về: xe đón ở địa chỉ trả và đưa bạn về địa chỉ đón. Muốn điểm khác thì ghi ở Ghi chú.",
+    eachWay: "mỗi chiều",
+    outbound: "Chiều đi",
+    inbound: "Chiều về",
     vehicleClass: "Hạng xe",
     notRunning: "Chưa chạy",
     reference: "Giá tham khảo trọn gói",
@@ -220,6 +242,9 @@ export const vi = {
     faqPickupA: (a: string, b: string) => `Xe đón tại địa chỉ bạn nhập ở ${a} và trả tận nơi ở ${b}. Tài xế gọi hẹn điểm cụ thể trước giờ đón.`,
     faqReturnQ: (a: string, b: string) => `Có xe chiều ${a} về ${b} không?`,
     faqReturnA: (a: string, b: string, from: string) => `Có. Bạn đặt thêm một đơn chiều ${a} đi ${b} với giờ đón riêng, giá từ ${from}.`,
+    roundTripPrice: (p: string, saved: string) => `Khứ hồi ${p}${saved ? `, tiết kiệm ${saved}` : ""}`,
+    faqRoundTripA: (percent: number, a: string, b: string, from: string) =>
+      `Có. Chọn Khứ hồi khi đặt để cùng một xe và tài xế chạy cả hai chiều${percent > 0 ? `, chiều về giảm ${percent}%` : ""}. Chỉ cần chiều ${a} đi ${b} thì đặt riêng, giá từ ${from}.`,
     moreTitle: "Tuyến khác",
     seeAll: "Xem tất cả tuyến",
   },
@@ -270,6 +295,7 @@ export const vi = {
     code: "Mã đơn",
     pickup: "Đón",
     dropoff: "Trả",
+    returnAt: "giờ về",
     total: "Giá trọn gói",
     zaloTitle: "Nhận thông báo qua Zalo",
     zaloText: "Báo ngay khi có tài xế nhận, khi HTX nhận được tiền và trước giờ đón, không cần mở lại trang này.",

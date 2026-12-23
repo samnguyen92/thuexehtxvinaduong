@@ -16,9 +16,9 @@ import type { VehicleType } from "@/db/schema";
 import { lp, zoneName as zoneLabel } from "@/i18n/config";
 import { useLang, useT } from "@/i18n/client";
 import { VEHICLE_SEATS, VEHICLE_TYPES, formatVnd } from "@/lib/labels";
-import { OFFER_STEP, minOfferPrice } from "@/lib/pricing";
+import { OFFER_STEP, minOfferPrice, returnLegPrice, returnWindow, type ReturnOffer } from "@/lib/pricing";
 import type { BookingRoute, BookingZone } from "@/lib/site";
-import { formatDateTime, formatDuration, parseVnLocal, toVnLocal } from "@/lib/time";
+import { formatDateTime, formatDuration, nowMs, parseVnLocal, toVnLocal } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { bookTrip } from "./actions";
 
@@ -40,6 +40,7 @@ export function BookingForm({
   minLeadHours,
   feePercent,
   deposit,
+  returnOffer,
   initial,
 }: {
   zones: BookingZone[];
@@ -50,6 +51,8 @@ export function BookingForm({
   feePercent: number;
   /** Khách có phải đặt cọc không. */
   deposit: boolean;
+  /** null = không nhận đặt khứ hồi. */
+  returnOffer: ReturnOffer | null;
   /** Tuyến điền sẵn (trang tuyến). */
   initial?: PickRoute;
 }) {
@@ -67,6 +70,9 @@ export function BookingForm({
   // Ô giá khách gõ trực tiếp (chỉ chữ số); null = đang không gõ, hiện giá hiện tại.
   const [offerText, setOfferText] = useState<string | null>(null);
   const [timeError, setTimeError] = useState("");
+  const [wantReturn, setWantReturn] = useState(false);
+  const [returnTime, setReturnTime] = useState("");
+  const [returnError, setReturnError] = useState("");
 
   // Bấm "Đặt xe" ở bảng giá: điền sẵn tuyến đó.
   useEffect(() => {
@@ -89,13 +95,25 @@ export function BookingForm({
 
   const priceOf = (t: VehicleType) =>
     routes.find((r) => r.originZoneId === origin && r.destinationZoneId === destination && r.vehicleType === t);
+  const backOf = (t: VehicleType) =>
+    routes.find((r) => r.originZoneId === destination && r.destinationZoneId === origin && r.vehicleType === t);
   /** Chưa chọn điểm đến: giá thấp nhất từ điểm đi. */
   const priceFrom = (v: VehicleType) => {
     const prices = routes.filter((r) => r.originZoneId === origin && r.vehicleType === v).map((r) => r.basePrice);
     return prices.length ? Math.min(...prices) : null;
   };
   const route = priceOf(vehicle);
-  const reference = route?.basePrice ?? 0;
+  const back = backOf(vehicle);
+  // Chưa chọn điểm đến thì vẫn cho chọn khứ hồi trước.
+  const canReturn = Boolean(returnOffer) && (!destination || Boolean(back));
+  const roundTrip = wantReturn && canReturn;
+  const fareOf = (t: VehicleType) => {
+    const out = priceOf(t);
+    const ret = backOf(t);
+    if (!out) return null;
+    return out.basePrice + (roundTrip && returnOffer && ret ? returnLegPrice(ret.basePrice, returnOffer.discountPercent) : 0);
+  };
+  const reference = fareOf(vehicle) ?? 0;
   const bargain = maxDiscount > 0;
   const min = route ? minOfferPrice(reference, maxDiscount) : 0;
   const price = offer ?? reference;
@@ -132,7 +150,7 @@ export function BookingForm({
     setOfferText(null);
   }
 
-  const step1Ready = Boolean(route && pickupTime && !offerError);
+  const step1Ready = Boolean(route && pickupTime && (!roundTrip || returnTime) && !offerError);
 
   // Kiểm tra giờ đón trước khi sang bước 2. Không dùng thuộc tính `min` của ô ngày giờ:
   // bước 1 bị ẩn khi gửi, trình duyệt chặn gửi mà không báo gì nếu giờ sớm hơn `min`.
@@ -143,12 +161,25 @@ export function BookingForm({
       setTimeError(b.chooseDateTime);
       return;
     }
-    const earliest = new Date(Date.now() + minLeadHours * 3600_000);
+    const earliest = new Date(nowMs() + minLeadHours * 3600_000);
     if (at < earliest) {
       setTimeError(b.tooSoon(minLeadHours, formatDateTime(earliest, lang)));
       return;
     }
     setTimeError("");
+    if (roundTrip && returnOffer) {
+      const backAt = parseVnLocal(returnTime);
+      if (!backAt) {
+        setReturnError(b.chooseReturn);
+        return;
+      }
+      const { earliest: from, latest: to } = returnWindow(at, route?.durationMinutes ?? null, returnOffer.maxDays);
+      if (backAt < from || backAt > to) {
+        setReturnError(b.returnRange(formatDateTime(from, lang), formatDateTime(to, lang)));
+        return;
+      }
+    }
+    setReturnError("");
     setStep(2);
   }
 
@@ -159,10 +190,38 @@ export function BookingForm({
       <input type="hidden" name="destinationZoneId" value={destination} />
       <input type="hidden" name="vehicleType" value={vehicle} />
       <input type="hidden" name="pickupTime" value={pickupTime} />
+      <input type="hidden" name="returnTime" value={roundTrip ? returnTime : ""} />
       <input type="hidden" name="offeredPrice" value={price} />
       <input type="hidden" name="lang" value={lang} />
 
       <div className={cn("grid gap-5", step !== 1 && "hidden")}>
+        {returnOffer && (
+          <div role="group" aria-label={b.tripKind} className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
+            {[false, true].map((kind) => (
+              <button
+                key={String(kind)}
+                type="button"
+                aria-pressed={roundTrip === kind}
+                disabled={kind && !canReturn}
+                onClick={() => {
+                  setWantReturn(kind);
+                  setReturnError("");
+                  setOffer(null);
+                  setOfferText(null);
+                }}
+                className={cn(
+                  "flex min-h-11 flex-col items-center justify-center rounded-md px-2 py-1 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50",
+                  roundTrip === kind ? "bg-background shadow-sm" : "text-muted-foreground",
+                )}
+              >
+                {kind ? b.roundTrip : b.oneWay}
+                {kind && returnOffer.discountPercent > 0 && (
+                  <span className="text-xs font-normal text-primary">{b.returnDiscount(returnOffer.discountPercent)}</span>
+                )}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="relative grid gap-2">
           <div className="grid gap-1.5">
             <Label htmlFor="origin">{b.origin}</Label>
@@ -224,6 +283,29 @@ export function BookingForm({
           )}
         </div>
 
+        {roundTrip && returnOffer && (
+          <div className="grid gap-1.5">
+            <Label htmlFor="returnTime">{b.returnTime}</Label>
+            <DateTimePicker
+              id="returnTime"
+              value={returnTime}
+              onChange={(v) => {
+                setReturnTime(v);
+                setReturnError("");
+              }}
+              minDate={pickupTime.slice(0, 10) || toVnLocal(new Date()).slice(0, 10)}
+              invalid={Boolean(returnError)}
+            />
+            {returnError ? (
+              <p role="alert" className="text-xs text-destructive">
+                {returnError}
+              </p>
+            ) : (
+              <p className="text-xs text-muted-foreground">{b.returnHint(returnOffer.maxDays)}</p>
+            )}
+          </div>
+        )}
+
         <fieldset className="grid gap-1.5">
           <legend className="mb-1.5 text-sm font-medium">{b.vehicleClass}</legend>
           <div className="grid grid-cols-2 gap-2">
@@ -254,7 +336,7 @@ export function BookingForm({
                   />
                   <span className="font-medium">{t.common.vehicle[v]}</span>
                   <span className={cn("mt-0.5", r ? "font-heading text-lg font-bold text-primary tabular-nums" : "text-xs text-muted-foreground")}>
-                    {r ? formatVnd(r.basePrice) : unavailable ? b.notRunning : from ? `${t.home.from} ${formatVnd(from)}` : t.common.seats(VEHICLE_SEATS[v])}
+                    {r ? formatVnd(fareOf(v) ?? r.basePrice) : unavailable ? b.notRunning : from ? `${t.home.from} ${formatVnd(from)}` : t.common.seats(VEHICLE_SEATS[v])}
                   </span>
                 </label>
               );
@@ -270,10 +352,26 @@ export function BookingForm({
                 {formatVnd(reference)}
               </span>
             </div>
+            {roundTrip && back && returnOffer && (
+              <dl className="grid gap-1 text-sm text-white/80">
+                <div className="flex justify-between gap-2">
+                  <dt>{b.outbound}</dt>
+                  <dd className="tabular-nums">{formatVnd(route.basePrice)}</dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt>{b.inbound}</dt>
+                  <dd className="tabular-nums">
+                    {returnOffer.discountPercent > 0 && <span className="mr-2 text-white/50 line-through">{formatVnd(back.basePrice)}</span>}
+                    {formatVnd(returnLegPrice(back.basePrice, returnOffer.discountPercent))}
+                  </dd>
+                </div>
+              </dl>
+            )}
             {route.durationMinutes && (
               <p className="flex items-center gap-1.5 text-xs text-white/60">
                 <Clock className="size-3.5" />
                 {b.about(route.distanceKm ? `${route.distanceKm} km · ` : "", formatDuration(route.durationMinutes, lang))}
+                {roundTrip && ` ${b.eachWay}`}
               </p>
             )}
             {!bargain && <p className="text-xs text-white/60">{b.includedFixed}</p>}
@@ -347,7 +445,7 @@ export function BookingForm({
         )}
 
         <Button type="button" size="lg" className="h-12 text-base" disabled={!step1Ready} onClick={goToStep2}>
-          {destination ? (pickupTime ? b.continue : b.chooseTime) : b.chooseDestination}
+          {!destination ? b.chooseDestination : !pickupTime ? b.chooseTime : roundTrip && !returnTime ? b.chooseReturn : b.continue}
         </Button>
       </div>
 
@@ -358,7 +456,7 @@ export function BookingForm({
           className="flex items-center gap-1.5 justify-self-start text-sm text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft className="size-4" />
-          {route && `${zoneName(origin)} → ${zoneName(destination)} · ${formatVnd(price)}`}
+          {route && `${zoneName(origin)} → ${zoneName(destination)}${roundTrip ? ` · ${b.roundTrip}` : ""} · ${formatVnd(price)}`}
         </button>
         <div className="grid grid-cols-2 gap-3">
           <div className="col-span-2 grid gap-1.5 sm:col-span-1">
@@ -398,6 +496,7 @@ export function BookingForm({
           <p className="text-xs text-muted-foreground">
             {b.addressHint}
           </p>
+          {roundTrip && <p className="text-xs text-muted-foreground">{b.returnAddress}</p>}
         </div>
         <div className="grid grid-cols-[8rem_1fr] gap-3">
           <div className="grid gap-1.5">

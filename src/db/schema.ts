@@ -209,6 +209,8 @@ export const orders = pgTable(
     pickupAddress: text().notNull(),
     dropoffAddress: text().notNull(),
     pickupTime: timestamp({ withTimezone: true }).notNull(),
+    /** Giờ đón chiều về. Có giá trị = đơn khứ hồi: cùng tài xế, cùng xe, giá gồm cả hai chiều. */
+    returnTime: timestamp({ withTimezone: true }),
     vehicleType: vehicleType().notNull(),
     passengerCount: integer().notNull().default(1),
     note: text(),
@@ -248,6 +250,8 @@ export const orders = pgTable(
     zaloUserId: text(),
     /** Đã nhắc khách/tài xế trước giờ đón. */
     tripRemindedAt: timestamp({ withTimezone: true }),
+    /** Đã nhắc khách/tài xế trước giờ về (đơn khứ hồi). */
+    returnRemindedAt: timestamp({ withTimezone: true }),
     contractNumber: text(),
     /** Băm IP người đặt, dùng chống spam. */
     ipHash: text(),

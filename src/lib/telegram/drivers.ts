@@ -5,7 +5,7 @@ import { openDriverRequest, type DriverRequestOutcome } from "@/lib/driver-reque
 import { VEHICLE_LABELS, formatVnd } from "@/lib/labels";
 import { formatPhone, normalizePhone } from "@/lib/phone";
 import { getSetting } from "@/lib/settings";
-import { formatDateTime } from "@/lib/time";
+import { formatTripTime } from "@/lib/time";
 import { notifyDriverRequest } from "@/lib/zalo/notify";
 import { claimButton } from "./buttons";
 import { answerCallback, answerWithLink, askPhone, displayName, escapeHtml, sendAndHidePhoneButton, sendHtml, type TelegramUpdate, type TelegramUser } from "./client";
@@ -178,7 +178,7 @@ async function sendOpenOrders(token: string, chatId: string) {
       `<b>Đơn đang chờ tài xế</b>`,
       ...list.map((o) =>
         escapeHtml(
-          `• ${o.code}: ${o.originZone.name} → ${o.destinationZone.name}, ${formatDateTime(o.pickupTime)}, ${VEHICLE_LABELS[o.vehicleType]}, tài xế nhận ${formatVnd(o.driverNetIncome)}`,
+          `• ${o.code}: ${o.originZone.name} → ${o.destinationZone.name}, ${formatTripTime(o)}, ${VEHICLE_LABELS[o.vehicleType]}, tài xế nhận ${formatVnd(o.driverNetIncome)}`,
         ),
       ),
       `Tất cả đơn: ${appUrl()}/tai-xe`,

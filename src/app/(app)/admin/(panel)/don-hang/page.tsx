@@ -14,7 +14,7 @@ import { expireOverdueOrders } from "@/lib/orders";
 import { formatPhone } from "@/lib/phone";
 import { getSetting } from "@/lib/settings";
 import { driverShareText } from "@/lib/share-text";
-import { formatDateTime, timeAgo, nowMs } from "@/lib/time";
+import { formatTripTime, timeAgo, nowMs } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Đơn đặt xe" };
@@ -125,7 +125,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/admin/don
                     <p className="flex items-center gap-1 font-medium">
                       {o.originZone.name} <ArrowRight className="size-3.5 text-muted-foreground" /> {o.destinationZone.name}
                     </p>
-                    <p className="text-xs text-muted-foreground">{formatDateTime(o.pickupTime)}</p>
+                    <p className="text-xs text-muted-foreground">{formatTripTime(o)}</p>
                   </TableCell>
                   <TableCell>
                     <p>{o.customer.fullName}</p>

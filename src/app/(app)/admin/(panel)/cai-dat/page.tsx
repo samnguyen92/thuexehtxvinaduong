@@ -110,6 +110,22 @@ export default async function SettingsPage() {
               </span>
             </span>
           </label>
+          <label className="flex items-start gap-3 rounded-lg border p-3 sm:col-span-2">
+            <Switch name="roundTrip" defaultChecked={rules.roundTrip} className="mt-0.5" />
+            <span className="grid gap-1">
+              <span className="text-sm font-medium">Cho đặt khứ hồi</span>
+              <span className="text-xs text-muted-foreground">
+                Bật: khách chọn thêm giờ về, một tài xế chạy cả hai chiều, chiều về được giảm theo mức bên dưới. Tắt: chỉ đặt một chiều. Đơn đã đặt giữ
+                nguyên.
+              </span>
+            </span>
+          </label>
+          <Field label="Giảm giá chiều về (%)" hint="Tính trên giá bảng của chiều về. Chỉ dùng khi bật khứ hồi.">
+            <Input name="returnDiscountPercent" inputMode="numeric" defaultValue={rules.returnDiscountPercent} />
+          </Field>
+          <Field label="Khứ hồi: giờ về cách giờ đi tối đa (ngày)" hint="Xe và tài xế chờ khách trong thời gian này.">
+            <Input name="maxReturnDays" inputMode="numeric" defaultValue={rules.maxReturnDays} />
+          </Field>
           <Field label="Phí nền tảng HTX (%)" hint="Tính trên giá chốt. Cũng là mức cọc khi bật đặt cọc.">
             <Input name="feePercent" inputMode="numeric" defaultValue={rules.feePercent} />
           </Field>

@@ -4,7 +4,7 @@ import { db, schema } from "@/db";
 import { openDriverRequest } from "@/lib/driver-requests";
 import { normalizePhone } from "@/lib/phone";
 import { getSetting } from "@/lib/settings";
-import { formatDateTime } from "@/lib/time";
+import { formatTripTime } from "@/lib/time";
 import { deliver, notifyDriverRequest } from "./notify";
 
 const appUrl = () => process.env.APP_URL ?? "";
@@ -54,7 +54,7 @@ export async function handleDriverRequest(m: {
     }
     const { order } = res;
     // Người chưa phải tài xế HTX không được xem tuyến và giờ của đơn.
-    const summary = `Đã ghi nhận bạn xin nhận đơn ${code}${m.driver ? `: ${order.originZone.name} → ${order.destinationZone.name}, ${formatDateTime(order.pickupTime)}` : ""}.`;
+    const summary = `Đã ghi nhận bạn xin nhận đơn ${code}${m.driver ? `: ${order.originZone.name} → ${order.destinationZone.name}, ${formatTripTime(order)}` : ""}.`;
     if (res.state === "need_info") {
       await reply(`${summary}\n${ASK_INFO}`, order.id);
       return true;

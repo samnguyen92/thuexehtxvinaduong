@@ -12,7 +12,7 @@ import { requireDriver } from "@/lib/driver-auth";
 import { ORDER_STATUS_LABELS, VEHICLE_LABELS, formatVnd, isBookableVehicle } from "@/lib/labels";
 import { expireOverdueOrders } from "@/lib/orders";
 import { formatPhone } from "@/lib/phone";
-import { formatDateTime, timeAgo, nowMs, toVnLocal } from "@/lib/time";
+import { formatDateTime, formatTripTime, timeAgo, nowMs, toVnLocal } from "@/lib/time";
 import { expireEmptyTrips } from "@/lib/empty-trips";
 import { EMPTY_TRIP_STATUS_LABELS } from "@/lib/labels";
 import { tripTimeText } from "@/components/site/trip-card";
@@ -242,7 +242,7 @@ export default async function DriverHome({ searchParams }: PageProps<"/tai-xe">)
           </p>
         )}
         {list.map((o) => {
-          const summary = `${o.originZone.name} → ${o.destinationZone.name}, ${formatDateTime(o.pickupTime)}`;
+          const summary = `${o.originZone.name} → ${o.destinationZone.name}, ${formatTripTime(o)}`;
           const collect = o.totalPrice - o.amountPaid;
           const showCustomer = o.status === "CONFIRMED" || o.status === "IN_PROGRESS";
           return (
@@ -264,7 +264,7 @@ export default async function DriverHome({ searchParams }: PageProps<"/tai-xe">)
               </div>
               <ul className="grid gap-1.5 text-sm">
                 <li className="flex gap-2">
-                  <CalendarClock className="size-4 shrink-0 text-muted-foreground" /> {formatDateTime(o.pickupTime)}
+                  <CalendarClock className="size-4 shrink-0 text-muted-foreground" /> {formatTripTime(o)}
                 </li>
                 <li className="flex gap-2">
                   <MapPin className="size-4 shrink-0 text-muted-foreground" />
@@ -285,7 +285,7 @@ export default async function DriverHome({ searchParams }: PageProps<"/tai-xe">)
               </ul>
               <div className="grid grid-cols-2 gap-2 rounded-lg bg-muted p-3 text-sm">
                 <div>
-                  <p className="text-xs text-muted-foreground">Giá khách trả</p>
+                  <p className="text-xs text-muted-foreground">Giá khách trả{o.returnTime && " (cả hai chiều)"}</p>
                   <p className="font-semibold tabular-nums">{formatVnd(o.totalPrice)}</p>
                 </div>
                 <div>
@@ -337,7 +337,7 @@ export default async function DriverHome({ searchParams }: PageProps<"/tai-xe">)
                   </p>
                 </div>
               )}
-              {(o.status === "CONFIRMED" || o.status === "IN_PROGRESS") && <AdvanceButton orderId={o.id} status={o.status} />}
+              {(o.status === "CONFIRMED" || o.status === "IN_PROGRESS") && <AdvanceButton orderId={o.id} status={o.status} roundTrip={Boolean(o.returnTime)} />}
               {(o.status === "DRIVER_ASSIGNED" || o.status === "CONFIRMED") && (
                 <WithdrawButton orderId={o.id} summary={summary} penalty={o.status === "CONFIRMED" ? o.platformFee : 0} />
               )}

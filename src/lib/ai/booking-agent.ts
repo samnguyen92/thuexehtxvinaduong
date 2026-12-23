@@ -6,10 +6,10 @@ import { bookEmptyTrip, listOpenEmptyTrips, tripPickup } from "@/lib/empty-trips
 import { ORDER_STATUS_LABELS, VEHICLE_LABELS, VEHICLE_SEATS, VEHICLE_TYPES, formatVnd } from "@/lib/labels";
 import { createOrder } from "@/lib/orders";
 import { normalizePhone } from "@/lib/phone";
-import { maxDiscountOf, minOfferPrice } from "@/lib/pricing";
+import { maxDiscountOf, minOfferPrice, returnLegPrice, returnOfferOf } from "@/lib/pricing";
 import { getSetting, patchSetting, type AiSettings } from "@/lib/settings";
 import { getBookingData } from "@/lib/site";
-import { formatDateTime, parseVnLocal, toVnLocal } from "@/lib/time";
+import { formatDateTime, formatTripTime, parseVnLocal, toVnLocal } from "@/lib/time";
 import { documentContext, searchDocuments } from "./documents";
 import { faqPrompt } from "./faqs";
 import { chatTurn, type AiMessage, type ToolSpec } from "./openrouter";
@@ -29,7 +29,7 @@ const TOOLS: ToolSpec[] = [
     type: "function",
     function: {
       name: "quote_price",
-      description: "Xem giá tham khảo một chiều theo tuyến cho từng hạng xe, và giá thấp nhất khách được trả.",
+      description: "Xem giá một chiều và giá khứ hồi (nếu có) theo tuyến cho từng hạng xe, và giá thấp nhất khách được trả.",
       parameters: {
         type: "object",
         properties: {
@@ -67,7 +67,8 @@ const TOOLS: ToolSpec[] = [
           destination: { type: "string" },
           vehicle_type: { type: "string", enum: VEHICLE_TYPES },
           pickup_time: { type: "string", description: "Giờ đón theo giờ Việt Nam, dạng YYYY-MM-DD HH:mm" },
-          offered_price: { type: "integer", description: "Giá khách chốt (đồng), lấy từ quote_price: không thấp hơn giá thấp nhất, hoặc đúng giá cố định" },
+          return_time: { type: "string", description: "Chỉ khi khách đặt khứ hồi: giờ đón chiều về, giờ Việt Nam, dạng YYYY-MM-DD HH:mm. Một chiều thì bỏ trống" },
+          offered_price: { type: "integer", description: "Giá khách chốt (đồng; khứ hồi thì là giá khứ hồi cả hai chiều), lấy từ quote_price: không thấp hơn giá thấp nhất, hoặc đúng giá cố định" },
           full_name: { type: "string" },
           phone: { type: "string" },
           pickup_address: { type: "string", description: "Bỏ trống nếu khách không có địa chỉ cụ thể: dùng địa chỉ mặc định của vùng" },
@@ -172,13 +173,21 @@ async function runTool(ctx: Ctx, name: string, args: Record<string, unknown>): P
       const rows = routes
         .filter((r) => r.originZoneId === o.id && r.destinationZoneId === d.id)
         .sort((a, b) => VEHICLE_TYPES.indexOf(a.vehicleType) - VEHICLE_TYPES.indexOf(b.vehicleType));
+      const returnOffer = returnOfferOf(rules);
+      const roundTripQuote = (r: (typeof rows)[number]) => {
+        const back = routes.find((x) => x.originZoneId === d.id && x.destinationZoneId === o.id && x.vehicleType === r.vehicleType);
+        if (!returnOffer || !back) return "";
+        const total = r.basePrice + returnLegPrice(back.basePrice, returnOffer.discountPercent);
+        return `; khứ hồi ${formatVnd(total)} cả hai chiều${returnOffer.discountPercent > 0 ? ` (chiều về đã giảm ${returnOffer.discountPercent}%)` : ""}${maxDiscount > 0 ? `, thấp nhất ${formatVnd(minOfferPrice(total, maxDiscount))}` : ""}`;
+      };
       if (!rows.length) return `Tuyến ${o.name} → ${d.name} hiện chưa nhận đặt online. Khách có thể gọi hotline.`;
       return [
         `Tuyến ${o.name} → ${d.name}${rows[0].distanceKm ? `, khoảng ${rows[0].distanceKm} km` : ""}:`,
         ...rows.map(
           (r) =>
-            `- ${r.vehicleType} (${VEHICLE_LABELS[r.vehicleType]}, tối đa ${VEHICLE_SEATS[r.vehicleType]} khách): ${maxDiscount > 0 ? `giá tham khảo ${formatVnd(r.basePrice)}, khách trả thấp nhất ${formatVnd(minOfferPrice(r.basePrice, maxDiscount))}` : `giá trọn gói cố định ${formatVnd(r.basePrice)}`}`,
+            `- ${r.vehicleType} (${VEHICLE_LABELS[r.vehicleType]}, tối đa ${VEHICLE_SEATS[r.vehicleType]} khách): ${maxDiscount > 0 ? `giá tham khảo ${formatVnd(r.basePrice)}, khách trả thấp nhất ${formatVnd(minOfferPrice(r.basePrice, maxDiscount))}` : `giá trọn gói cố định ${formatVnd(r.basePrice)}`}${roundTripQuote(r)}`,
         ),
+        ...(returnOffer ? [`Khứ hồi: cùng xe và tài xế, giờ về cách giờ đi tối đa ${returnOffer.maxDays} ngày.`] : []),
         maxDiscount > 0 ? `Giá thấp hơn giá tham khảo thì có thể lâu mới có tài xế nhận.` : `Không nhận trả giá: đặt đúng giá trên.`,
       ].join("\n");
     }
@@ -202,14 +211,17 @@ async function runTool(ctx: Ctx, name: string, args: Record<string, unknown>): P
       const vehicleType = String(args.vehicle_type) as VehicleType;
       if (!o || !d) return "Lỗi: không tìm thấy vùng đi/đến.";
       if (!time) return "Lỗi: giờ đón không hợp lệ, cần dạng YYYY-MM-DD HH:mm.";
+      const returnTime = args.return_time ? vnTime(args.return_time) : null;
+      if (args.return_time && !returnTime) return "Lỗi: giờ về không hợp lệ, cần dạng YYYY-MM-DD HH:mm.";
       if (!phone) return "Lỗi: số điện thoại không hợp lệ, hỏi lại khách.";
       if (!VEHICLE_TYPES.includes(vehicleType)) return "Lỗi: hạng xe không hợp lệ.";
-      if (ctx.dryRun) return `(Chạy thử, không tạo đơn thật) Sẽ tạo đơn ${o.name} → ${d.name}, ${formatDateTime(time)}, ${formatVnd(Number(args.offered_price))}.`;
+      if (ctx.dryRun) return `(Chạy thử, không tạo đơn thật) Sẽ tạo đơn ${o.name} → ${d.name}, ${formatTripTime({ pickupTime: time, returnTime })}, ${formatVnd(Number(args.offered_price))}.`;
       const res = await createOrder({
         originZoneId: o.id,
         destinationZoneId: d.id,
         vehicleType,
         pickupTime: time,
+        returnTime,
         offeredPrice: Math.round(Number(args.offered_price)),
         fullName: String(args.full_name ?? "").trim().slice(0, 100),
         phone,
@@ -263,7 +275,7 @@ async function runTool(ctx: Ctx, name: string, args: Record<string, unknown>): P
       return orders
         .map(
           (o) =>
-            `- ${o.code}: ${o.originZone.name} → ${o.destinationZone.name}, ${formatDateTime(o.pickupTime)}, ${ORDER_STATUS_LABELS[o.status]}, giá ${formatVnd(o.totalPrice)}, link ${siteUrl(ctx, `/don/${o.code}?t=${o.trackingToken}`)}`,
+            `- ${o.code}: ${o.originZone.name} → ${o.destinationZone.name}, ${formatTripTime(o)}, ${ORDER_STATUS_LABELS[o.status]}, giá ${formatVnd(o.totalPrice)}, link ${siteUrl(ctx, `/don/${o.code}?t=${o.trackingToken}`)}`,
         )
         .join("\n");
     }
@@ -294,8 +306,9 @@ async function runTool(ctx: Ctx, name: string, args: Record<string, unknown>): P
 
 async function systemPrompt(ctx: Ctx, documents: string) {
   const [company, rules, faq] = await Promise.all([getSetting("company"), getSetting("booking_rules"), faqPrompt()]);
+  const returnOffer = returnOfferOf(rules);
   const now = new Date();
-  return `Bạn là trợ lý đặt xe ${ctx.web ? "trên website" : "qua Zalo"} của ${company.name} (${company.shortName}), dịch vụ thuê xe đường dài trọn chuyến (bao cả xe, một chiều) có hợp đồng vận chuyển.
+  return `Bạn là trợ lý đặt xe ${ctx.web ? "trên website" : "qua Zalo"} của ${company.name} (${company.shortName}), dịch vụ thuê xe đường dài trọn chuyến (bao cả xe${returnOffer ? ", một chiều hoặc khứ hồi" : ", một chiều"}) có hợp đồng vận chuyển.
 Bây giờ là ${formatDateTime(now)} (giờ Việt Nam, ${toVnLocal(now).slice(0, 10)}).
 ${ctx.displayName ? `Khách trên Zalo tên: ${ctx.displayName}.` : ""}
 
@@ -304,6 +317,7 @@ Hạng xe: 4_SEAT (Xe 4 chỗ), 7_SEAT (Xe 7 chỗ). HTX không nhận xe lớn 
 
 Cách đặt xe:
 - Đặt xe thường: ${maxDiscountOf(rules) > 0 ? `khách đề xuất giá (thấp hơn giá tham khảo tối đa ${formatVnd(maxDiscountOf(rules))}), tài xế HTX đồng ý thì nhận.` : "giá cố định theo bảng giá, không nhận trả giá; tài xế HTX rảnh thì nhận."} ${rules.depositRequired ? `Có tài xế nhận, khách cọc ${rules.feePercent}% hoặc trả toàn bộ qua VietQR trong ${rules.paymentTimeoutMinutes} phút; phần còn lại trả tài xế khi đi.` : "Có tài xế nhận là chuyến chốt. Không cần đặt cọc, khách trả tài xế khi xong chuyến."} Đặt trước giờ đón ít nhất ${rules.minLeadHours} giờ.
+- Khứ hồi: ${returnOffer ? `một đơn cho cả hai chiều, cùng xe và tài xế${returnOffer.discountPercent > 0 ? `, chiều về giảm ${returnOffer.discountPercent}%` : ""}, giờ về cách giờ đi tối đa ${returnOffer.maxDays} ngày. Khách nói đi rồi về thì hỏi giờ về và báo giá khứ hồi. Chuyến có sẵn chỉ đi một chiều.` : "chưa nhận đặt khứ hồi trong một đơn, khách đặt từng chiều."}
 - Chuyến có sẵn: tài xế HTX đã đăng tuyến, giờ chạy và giá đề xuất; khách đặt là giữ chỗ ngay, không phải chờ tài xế nhận. Nên tìm (find_empty_trips) khi khách hỏi tuyến và giờ gần với chuyến có sẵn. Không gọi là "xe rỗng".
 - Huỷ: ${rules.depositRequired ? `còn từ ${rules.freeCancelHours} giờ trước giờ đón được hoàn toàn bộ; huỷ muộn hơn khi đã có tài xế thì HTX giữ tiền cọc.` : "khách huỷ trên trang theo dõi đơn, không mất phí; nên huỷ sớm để tài xế nhận chuyến khác."} Chi tiết: ${siteUrl(ctx, "/chinh-sach")}
 - Khách tự đặt ${ctx.web ? "bằng biểu mẫu trên trang chủ" : "trên web"} cũng được: ${siteUrl(ctx)}

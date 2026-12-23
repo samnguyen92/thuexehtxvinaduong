@@ -11,6 +11,9 @@ const EXACT: Record<string, string> = {
   "Chọn giờ đón": "Choose a pickup time",
   "Chọn ngày giờ đón": "Choose a pickup date and time",
   "Chọn ngày và giờ đón": "Choose a pickup date and time",
+  "Chọn ngày giờ về": "Choose a return date and time",
+  "Hiện chưa nhận đặt khứ hồi, vui lòng đặt từng chiều": "Round trips are not available right now. Please book each way separately",
+  "Tuyến này chưa nhận đặt khứ hồi, vui lòng đặt từng chiều": "Round trips are not available on this route. Please book each way separately",
   "Nhập họ tên": "Enter your full name",
   "Số điện thoại không hợp lệ": "Invalid phone number",
   "Nhập địa chỉ đón cụ thể": "Enter a pickup address",
@@ -64,6 +67,7 @@ const PATTERNS: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/^Giá chuyến này là (.+), vui lòng tải lại trang để đặt đúng giá$/, (m) => `The fare for this trip is ${m[1]}. Please reload the page to book at this fare`],
   [/^Giá đề xuất thấp nhất là (.+)$/, (m) => `The lowest offer is ${m[1]}`],
   [/^Vui lòng đặt trước giờ đón ít nhất (\d+) giờ$/, (m) => `Please book at least ${m[1]} hours before pickup`],
+  [/^Giờ về phải từ (.+) đến (.+)$/, (m) => `The return pickup must be between ${m[1]} and ${m[2]}`],
   [/^Giờ đón phải trong khung (.+)$/, (m) => `Pickup must be within ${m[1]}`],
   [/^Đã huỷ đơn\. HTX sẽ hoàn (.+), vui lòng nhập số tài khoản nhận tiền\.$/, (m) => `Booking cancelled. We will refund ${m[1]}; please enter an account to receive it.`],
 ];

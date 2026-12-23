@@ -164,6 +164,7 @@ export default async function OrderDetailPage({ params }: PageProps<"/admin/don-
             </h2>
             <dl className="divide-y">
               <Row label="Giờ đón">{formatDateTime(order.pickupTime)}</Row>
+              {order.returnTime && <Row label="Khứ hồi, giờ về">{formatDateTime(order.returnTime)}</Row>}
               <Row label="Địa chỉ đón">{order.pickupAddress}</Row>
               <Row label="Địa chỉ trả">{order.dropoffAddress}</Row>
               <Row label="Xe · khách">
@@ -198,7 +199,7 @@ export default async function OrderDetailPage({ params }: PageProps<"/admin/don-
           <section className="rounded-xl border bg-background p-4">
             <h2 className="mb-2 font-medium">Tiền</h2>
             <dl className="divide-y">
-              <Row label="Giá tham khảo">{formatVnd(order.referencePrice)}</Row>
+              <Row label={order.returnTime ? "Giá tham khảo (cả hai chiều)" : "Giá tham khảo"}>{formatVnd(order.referencePrice)}</Row>
               <Row label="Giá chốt">
                 <b>{formatVnd(order.totalPrice)}</b>
               </Row>

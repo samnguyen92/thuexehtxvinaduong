@@ -96,16 +96,17 @@ function ContractDoc({
         <Line label="Điện thoại lái xe" value={d?.phone ?? "—"} />
 
         <Text style={s.h}>Điều 2. Hành trình</Text>
-        <Line label="Tuyến" value={`Từ ${order.originZone.name} đến ${order.destinationZone.name} (một chiều)`} />
+        <Line label="Tuyến" value={`Từ ${order.originZone.name} đến ${order.destinationZone.name} ${order.returnTime ? "và ngược lại (khứ hồi)" : "(một chiều)"}`} />
         <Line label="Điểm đón" value={order.pickupAddress} />
         <Line label="Điểm trả" value={order.dropoffAddress} />
         <Line label="Thời gian đón" value={formatDateTime(order.pickupTime)} />
-        {durationMinutes ? <Line label="Thời gian dự kiến" value={`khoảng ${formatDuration(durationMinutes)}`} /> : null}
+        {order.returnTime ? <Line label="Thời gian đón chiều về" value={`${formatDateTime(order.returnTime)}, đón tại điểm trả và đưa về điểm đón`} /> : null}
+        {durationMinutes ? <Line label="Thời gian dự kiến" value={`khoảng ${formatDuration(durationMinutes)}${order.returnTime ? " mỗi chiều" : ""}`} /> : null}
         <Line label="Số hành khách" value={String(order.passengerCount)} />
         {order.note ? <Line label="Ghi chú" value={order.note} /> : null}
 
         <Text style={s.h}>Điều 3. Giá cước và thanh toán</Text>
-        <Line label="Giá trọn gói" value={`${formatVnd(order.totalPrice)} (đã gồm nhiên liệu, phí đường bộ, lái xe)`} />
+        <Line label="Giá trọn gói" value={`${formatVnd(order.totalPrice)} (${order.returnTime ? "cả hai chiều, " : ""}đã gồm nhiên liệu, phí đường bộ, lái xe)`} />
         <Line label="Hình thức" value={PAYMENT_MODE_LABELS[order.paymentMode]} />
         <Line label="Bên B đã thanh toán" value={noDeposit && order.amountPaid === 0 ? "Chưa thanh toán (không yêu cầu đặt cọc)" : `${formatVnd(order.amountPaid)} cho Bên A (chuyển khoản)`} />
         <Line label="Còn lại" value={remaining > 0 ? `${formatVnd(remaining)} – Bên B trả trực tiếp cho lái xe khi kết thúc chuyến` : "Không"} />

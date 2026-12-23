@@ -1,5 +1,5 @@
 import { formatVnd } from "@/lib/labels";
-import { OFFER_STEP } from "@/lib/pricing";
+import { OFFER_STEP, type ReturnOffer } from "@/lib/pricing";
 import type { Dict } from "./vi";
 
 /** English copy for the customer site. Keys mirror vi.ts. */
@@ -64,10 +64,11 @@ export const en: Dict = {
     titleAccent: "fully licensed",
     mobileTagline: "A registered transport cooperative. Door to door, one all-in fare.",
     intro: "A whole 4-seat or 7-seat car with a driver, never shared. We are a registered transport cooperative with years of experience on long-distance routes.",
-    promises: (deposit: boolean) => [
+    promises: (deposit: boolean, returnPercent = 0) => [
       "Cars carry the official contract-vehicle badge, with a transport contract for every trip",
       "One all-in fare: fuel, tolls and driver included",
       deposit ? "Booking is free; you pay a deposit only once a driver accepts" : "No deposit: pay the driver after the trip",
+      ...(returnPercent > 0 ? [`Book a round trip and get ${returnPercent}% off the return`] : []),
     ],
     bookTitle: "Book a car, see the fare now",
     noRoutes: "No routes are open yet. Please call our hotline to book.",
@@ -115,7 +116,7 @@ export const en: Dict = {
     },
     from: "from",
     faqTitle: "Frequently asked questions",
-    faq: (r: { deposit: boolean; feePercent: number; freeCancelHours: number; minLeadHours: number }) => [
+    faq: (r: { deposit: boolean; feePercent: number; freeCancelHours: number; minLeadHours: number; returnOffer: ReturnOffer | null }) => [
       { id: "shared", q: "Is the car shared?", a: "No. You hire the whole car and the driver does not pick up other passengers." },
       { id: "included", q: "Are tolls and fuel included?", a: "Yes. The one-way fare includes fuel, tolls and the driver." },
       { id: "door", q: "Is it door to door?", a: "Yes. Enter your pickup and drop-off addresses when you book; the driver calls to agree on the exact spot." },
@@ -133,6 +134,15 @@ export const en: Dict = {
           ? `Cancel ${r.freeCancelHours} hours or more before pickup for a full refund. Later than that, the cooperative keeps the deposit to compensate the driver.`
           : "No. Cancel on your booking page, as early as you can so the driver can take another trip.",
       },
+      ...(r.returnOffer
+        ? [
+            {
+              id: "roundtrip",
+              q: "Can I book a round trip?",
+              a: `Yes. Choose Round trip when you book. The same car and driver take you both ways${r.returnOffer.discountPercent > 0 ? `, with ${r.returnOffer.discountPercent}% off the return` : ""}. The return must be within ${r.returnOffer.maxDays} ${r.returnOffer.maxDays === 1 ? "day" : "days"} of your pickup.`,
+            },
+          ]
+        : []),
       { id: "lead", q: "How far ahead should I book?", a: `At least ${r.minLeadHours} hours before pickup. The earlier you book, the easier it is to find a driver.` },
       { id: "badge", q: "How do I know the car is badged?", a: "The plate and badge number are in your transport contract. The badge is on the windscreen; check it before you get in." },
     ],
@@ -150,6 +160,18 @@ export const en: Dict = {
     chooseDateTime: "Choose a pickup date and time",
     minLead: (h: number) => `Book at least ${h} hours ahead.`,
     tooSoon: (h: number, earliest: string) => `Please book at least ${h} hours ahead: choose a pickup from ${earliest}.`,
+    tripKind: "Trip type",
+    oneWay: "One way",
+    roundTrip: "Round trip",
+    returnDiscount: (p: number) => `${p}% off the return`,
+    returnTime: "Return date & time",
+    chooseReturn: "Choose return time",
+    returnHint: (days: number) => `Same car and driver both ways. Return within ${days} ${days === 1 ? "day" : "days"} of your pickup.`,
+    returnRange: (from: string, to: string) => `Choose a return between ${from} and ${to}.`,
+    returnAddress: "On the way back, the car picks you up at the drop-off address and returns to the pickup address. For other places, add a note.",
+    eachWay: "each way",
+    outbound: "Outbound",
+    inbound: "Return",
     vehicleClass: "Car type",
     notRunning: "Not available",
     reference: "Reference fare (whole car)",
@@ -221,6 +243,9 @@ export const en: Dict = {
     faqPickupA: (a: string, b: string) => `At the addresses you enter in ${a} and ${b}. The driver calls before pickup to agree on the exact spot.`,
     faqReturnQ: (a: string, b: string) => `Can I book the return from ${a} to ${b}?`,
     faqReturnA: (a: string, b: string, from: string) => `Yes. Make a second booking from ${a} to ${b} with its own pickup time, from ${from}.`,
+    roundTripPrice: (p: string, saved: string) => `Round trip ${p}${saved ? `, save ${saved}` : ""}`,
+    faqRoundTripA: (percent: number, a: string, b: string, from: string) =>
+      `Yes. Choose Round trip when you book and the same car and driver take you both ways${percent > 0 ? `, with ${percent}% off the return` : ""}. If you only need ${a} to ${b}, book it on its own from ${from}.`,
     moreTitle: "Other routes",
     seeAll: "See all routes",
   },
@@ -271,6 +296,7 @@ export const en: Dict = {
     code: "Booking",
     pickup: "Pickup",
     dropoff: "Drop-off",
+    returnAt: "return pickup",
     total: "Fare (whole car)",
     zaloTitle: "Get updates on Zalo",
     zaloText: "We message you when a driver accepts, when we receive your payment and before pickup, so you don't need to reopen this page.",

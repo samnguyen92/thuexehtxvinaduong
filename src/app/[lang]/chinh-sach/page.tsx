@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { formatVnd } from "@/lib/labels";
-import { maxDiscountOf } from "@/lib/pricing";
+import { maxDiscountOf, returnOfferOf } from "@/lib/pricing";
 import { getSetting } from "@/lib/settings";
 import { dict, isLocale } from "@/i18n";
 
@@ -16,6 +16,7 @@ export default async function PolicyPage({ params }: PageProps<"/[lang]/chinh-sa
   const { lang } = await params;
   const [rules, company] = await Promise.all([getSetting("booking_rules"), getSetting("company")]);
   const maxDiscount = maxDiscountOf(rules);
+  const returnOffer = returnOfferOf(rules);
   if (lang === "en") {
     return (
       <main className="mx-auto max-w-3xl px-4 py-10">
@@ -26,6 +27,12 @@ export default async function PolicyPage({ params }: PageProps<"/[lang]/chinh-sa
           <h2>{maxDiscount > 0 ? "Prices and offers" : "Prices"}</h2>
           <ul>
             <li>Prices shown are one-way fares for the whole car, including fuel, tolls and the driver.</li>
+            {returnOffer && (
+              <li>
+                Round trip: the same car and driver take you both ways on one booking{returnOffer.discountPercent > 0 && `, with ${returnOffer.discountPercent}% off the return fare`}. The
+                return pickup must be within {returnOffer.maxDays} {returnOffer.maxDays === 1 ? "day" : "days"} of the first. The cancellation terms below count from the first pickup.
+              </li>
+            )}
             {maxDiscount > 0 && (
               <>
                 <li>You may offer up to {formatVnd(maxDiscount)} below the reference fare. The lower the offer, the longer it may take to find a driver, or none may accept.</li>
@@ -94,6 +101,12 @@ export default async function PolicyPage({ params }: PageProps<"/[lang]/chinh-sa
         <h2>{maxDiscount > 0 ? "Giá và trả giá" : "Giá chuyến"}</h2>
         <ul>
           <li>Giá hiển thị là giá trọn gói một chiều, đã gồm xăng, phí cầu đường và tài xế.</li>
+          {returnOffer && (
+            <li>
+              Khứ hồi: một đơn, cùng một xe và tài xế chạy cả hai chiều{returnOffer.discountPercent > 0 && `, chiều về giảm ${returnOffer.discountPercent}% giá bảng`}. Giờ về cách
+              giờ đi tối đa {returnOffer.maxDays} ngày. Thời hạn huỷ bên dưới tính theo giờ đón chiều đi.
+            </li>
+          )}
           {maxDiscount > 0 && (
             <>
               <li>Bạn có thể đề xuất giá thấp hơn giá tham khảo tối đa {formatVnd(maxDiscount)}. Giá càng thấp càng có thể lâu mới có tài xế nhận, hoặc không có.</li>

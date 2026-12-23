@@ -38,6 +38,12 @@ export const BookingRulesSchema = z.object({
   bargaining: z.boolean().default(true),
   /** Khách được trả giá thấp hơn giá tham khảo tối đa bao nhiêu. */
   maxDiscount: z.number().int().min(0).default(100_000),
+  /** Cho đặt khứ hồi: một đơn, một tài xế, chiều về được giảm. Đọc qua returnOfferOf(). */
+  roundTrip: z.boolean().default(true),
+  /** Giảm bao nhiêu % giá bảng của chiều về. */
+  returnDiscountPercent: z.number().int().min(0, "Mức giảm chiều về không hợp lệ").max(80, "Giảm chiều về tối đa 80%").default(20),
+  /** Giờ về cách giờ đi tối đa bao nhiêu ngày (xe và tài xế chờ khách). */
+  maxReturnDays: z.number().int().min(1, "Số ngày chờ khứ hồi từ 1 đến 30").max(30, "Số ngày chờ khứ hồi từ 1 đến 30").default(3),
   /** Hạn thanh toán sau khi tài xế nhận đơn (phút). */
   paymentTimeoutMinutes: z.number().int().min(5).default(30),
   /** Sau bao lâu chưa có tài xế thì nhắc khách tăng giá (phút). */

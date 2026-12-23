@@ -11,7 +11,7 @@ import { dict, isLocale, lp, zoneName, type Locale } from "@/i18n";
 import { zoneGuide } from "@/i18n/zone-guides";
 import { listOpenEmptyTrips } from "@/lib/empty-trips";
 import { formatVnd } from "@/lib/labels";
-import { maxDiscountOf } from "@/lib/pricing";
+import { maxDiscountOf, returnLegPrice, returnOfferOf } from "@/lib/pricing";
 import { HUB_CODE, listRoutePages, routePath, shortZone } from "@/lib/routes";
 import { getSetting } from "@/lib/settings";
 import { getBookingData } from "@/lib/site";
@@ -69,6 +69,7 @@ export default async function RouteDetailPage({ params }: PageProps<"/[lang]/thu
   const d = dict(lang);
   const t = d.routes;
   const deposit = rules.depositRequired;
+  const returnOffer = returnOfferOf(rules);
   const a = shortZone(origin, lang);
   const b = shortZone(destination, lang);
 
@@ -88,13 +89,13 @@ export default async function RouteDetailPage({ params }: PageProps<"/[lang]/thu
   const priceText = page.prices.map((p) => `${d.common.vehicle[p.vehicleType]} ${formatVnd(p.price)}`).join(", ");
   const duration = page.durationMinutes ? formatDuration(page.durationMinutes, lang) : "";
   const common = d.home
-    .faq({ deposit, feePercent: rules.feePercent, freeCancelHours: rules.freeCancelHours, minLeadHours: rules.minLeadHours })
+    .faq({ deposit, feePercent: rules.feePercent, freeCancelHours: rules.freeCancelHours, minLeadHours: rules.minLeadHours, returnOffer })
     .filter((f) => ["shared", "deposit", "cancel", "lead"].includes(f.id));
   const faq = [
     { q: t.faqPriceQ(a, b), a: t.faqPriceA(priceText) },
     ...(duration ? [{ q: t.faqTimeQ(a, b), a: t.faqTimeA(page.distanceKm, duration) }] : []),
     { q: t.faqPickupQ, a: t.faqPickupA(a, b) },
-    ...(reverse ? [{ q: t.faqReturnQ(b, a), a: t.faqReturnA(b, a, formatVnd(reverse.from)) }] : []),
+    ...(reverse ? [{ q: t.faqReturnQ(b, a), a: returnOffer ? t.faqRoundTripA(returnOffer.discountPercent, b, a, formatVnd(reverse.from)) : t.faqReturnA(b, a, formatVnd(reverse.from)) }] : []),
     ...common,
   ];
 
@@ -157,7 +158,7 @@ export default async function RouteDetailPage({ params }: PageProps<"/[lang]/thu
             </ul>
             <p className="mt-5 hidden max-w-xl text-lg text-white/70 sm:block">{t.intro(a, b)}</p>
             <ul className="mt-6 hidden gap-3 text-white/85 sm:grid">
-              {d.home.promises(deposit).map((p) => (
+              {d.home.promises(deposit, returnOffer?.discountPercent).map((p) => (
                 <li key={p} className="flex gap-2.5">
                   <Check className="mt-0.5 size-5 shrink-0 text-primary" /> {p}
                 </li>
@@ -175,6 +176,7 @@ export default async function RouteDetailPage({ params }: PageProps<"/[lang]/thu
               minLeadHours={rules.minLeadHours}
               feePercent={rules.feePercent}
               deposit={deposit}
+              returnOffer={returnOffer}
             />
           </div>
         </div>
@@ -186,10 +188,17 @@ export default async function RouteDetailPage({ params }: PageProps<"/[lang]/thu
         <ul className="mt-6 grid gap-4 sm:grid-cols-2">
           {page.prices.map((p) => {
             const car = d.home.fleet[p.vehicleType as keyof typeof d.home.fleet];
+            const back = returnOffer && reverse?.prices.find((x) => x.vehicleType === p.vehicleType)?.price;
+            const backPrice = back ? returnLegPrice(back, returnOffer.discountPercent) : 0;
             return (
               <li key={p.vehicleType} className="rounded-xl border bg-background p-5">
                 <h3 className="font-heading text-lg font-semibold">{d.common.vehicle[p.vehicleType]}</h3>
                 <p className="mt-1 font-heading text-3xl font-bold text-primary tabular-nums">{formatVnd(p.price)}</p>
+                {back ? (
+                  <p className="mt-1 text-sm font-medium">
+                    {t.roundTripPrice(formatVnd(p.price + backPrice), back > backPrice ? formatVnd(back - backPrice) : "")}
+                  </p>
+                ) : null}
                 {car && (
                   <p className="mt-2 text-sm text-muted-foreground">
                     {car.fit}. {car.text}

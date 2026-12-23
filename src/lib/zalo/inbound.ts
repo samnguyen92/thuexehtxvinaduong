@@ -5,7 +5,7 @@ import { ORDER_STATUS_LABELS, VEHICLE_LABELS, formatVnd } from "@/lib/labels";
 import { loadOrder } from "@/lib/orders";
 import { maxDiscountOf } from "@/lib/pricing";
 import { getSetting } from "@/lib/settings";
-import { formatDateTime } from "@/lib/time";
+import { formatTripTime } from "@/lib/time";
 import { recordAiError, runBookingAgent } from "@/lib/ai/booking-agent";
 import { getDisplayName, type ZaloEvent } from "./client";
 import { handleDriverRequest } from "./driver-requests";
@@ -93,7 +93,7 @@ export async function handleZaloEvent(e: ZaloEvent) {
     if (order && order.zaloUserId === userId) {
       await reply(
         "reply",
-        `Đơn ${order.code}: ${ORDER_STATUS_LABELS[order.status]}.\n${order.originZone.name} → ${order.destinationZone.name}, ${formatDateTime(order.pickupTime)}.\n${trackingUrl(order)}`,
+        `Đơn ${order.code}: ${ORDER_STATUS_LABELS[order.status]}.\n${order.originZone.name} → ${order.destinationZone.name}, ${formatTripTime(order)}.\n${trackingUrl(order)}`,
         order.id,
       );
       return;
@@ -173,7 +173,7 @@ async function openOrdersText() {
     `${list.length} đơn đang chờ tài xế:`,
     ...list.map(
       (o) =>
-        `• ${o.code}: ${o.originZone.name} → ${o.destinationZone.name}, ${formatDateTime(o.pickupTime)}, ${VEHICLE_LABELS[o.vehicleType]}, tài xế nhận ${formatVnd(o.driverNetIncome)}`,
+        `• ${o.code}: ${o.originZone.name} → ${o.destinationZone.name}, ${formatTripTime(o)}, ${VEHICLE_LABELS[o.vehicleType]}, tài xế nhận ${formatVnd(o.driverNetIncome)}`,
     ),
     `Nhận đơn: ${appUrl()}/tai-xe`,
   ].join("\n");

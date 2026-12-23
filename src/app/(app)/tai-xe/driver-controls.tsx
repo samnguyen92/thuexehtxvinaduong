@@ -74,7 +74,7 @@ export function ClaimButton({ orderId, summary, vehicles }: { orderId: string; s
   );
 }
 
-export function AdvanceButton({ orderId, status }: { orderId: string; status: "CONFIRMED" | "IN_PROGRESS" }) {
+export function AdvanceButton({ orderId, status, roundTrip }: { orderId: string; status: "CONFIRMED" | "IN_PROGRESS"; roundTrip: boolean }) {
   const [pending, start] = useTransition();
   const label = status === "CONFIRMED" ? "Bắt đầu chạy" : "Hoàn thành chuyến";
   return (
@@ -83,7 +83,7 @@ export function AdvanceButton({ orderId, status }: { orderId: string; status: "C
       variant={status === "CONFIRMED" ? "default" : "outline"}
       disabled={pending}
       onClick={() => {
-        if (!confirm(`${label}?`)) return;
+        if (!confirm(roundTrip && status === "IN_PROGRESS" ? "Chuyến khứ hồi: chỉ hoàn thành sau khi đã đưa khách về. Đã chạy xong cả hai chiều?" : `${label}?`)) return;
         start(async () => {
           const res = await driverAdvance(orderId);
           if (res.ok) toast.success(res.message);

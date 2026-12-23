@@ -49,6 +49,12 @@ Triển khai: xem [docs/huong-dan-trien-khai.md](docs/huong-dan-trien-khai.md).
 | `/admin/tai-lieu` | Nạp file (PDF, DOCX, TXT, MD, CSV), link web hoặc văn bản cho AI tra cứu |
 | `/admin/ai` | Bật/tắt AI trên website và Zalo, câu chào, hạn mức, câu trả lời mẫu, chi phí, chat thử |
 
+## Khứ hồi
+
+Khách chọn **Khứ hồi** ở form đặt xe và chọn giờ về. Vẫn là một đơn, một tài xế, một hợp đồng (`orders.return_time`); giá =
+giá chiều đi + giá chiều về đã giảm (làm tròn xuống 10.000đ), phí HTX tính trên tổng. Xe bị giữ từ giờ đi tới giờ về khi
+kiểm tra trùng chuyến. Bật/tắt, mức giảm và số ngày chờ tối đa ở **Cài đặt → Luật đặt xe**. Chuyến có sẵn chỉ đi một chiều.
+
 ## Đặt cọc
 
 Mặc định khách phải cọc (= phí HTX) hoặc trả toàn bộ thì chuyến mới chốt. Tắt **Cài đặt → Luật đặt xe → Khách phải

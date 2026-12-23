@@ -10,7 +10,7 @@ import { listOpenEmptyTrips } from "@/lib/empty-trips";
 import { dict, isLocale, lp, zoneName } from "@/i18n";
 import { VEHICLE_TYPES, formatVnd } from "@/lib/labels";
 import { telHref } from "@/lib/phone";
-import { maxDiscountOf } from "@/lib/pricing";
+import { maxDiscountOf, returnOfferOf } from "@/lib/pricing";
 import { listRoutePages, routePath } from "@/lib/routes";
 import { getSetting } from "@/lib/settings";
 import { getBookingData } from "@/lib/site";
@@ -42,6 +42,8 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
   ]);
   const deposit = rules.depositRequired;
   const maxDiscount = maxDiscountOf(rules);
+  const returnOffer = returnOfferOf(rules);
+  const promises = h.promises(deposit, returnOffer?.discountPercent);
 
   // Bảng giá: các tuyến đi từ vùng đầu tiên (TP.HCM).
   const hub = zones[0];
@@ -58,7 +60,7 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
     .filter((row) => row.prices.some(Boolean));
   const lowest = (i: number) => Math.min(...table.flatMap((row) => row.prices[i] ?? []));
 
-  const faq = h.faq({ deposit, feePercent: rules.feePercent, freeCancelHours: rules.freeCancelHours, minLeadHours: rules.minLeadHours });
+  const faq = h.faq({ deposit, feePercent: rules.feePercent, freeCancelHours: rules.freeCancelHours, minLeadHours: rules.minLeadHours, returnOffer });
 
   const site = process.env.APP_URL ?? "";
   return (
@@ -93,7 +95,7 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
             <p className="mt-2 text-sm text-white/70 sm:hidden">{h.mobileTagline}</p>
             <p className="mt-4 hidden max-w-xl text-lg text-white/70 sm:block">{h.intro}</p>
             <ul className="mt-6 hidden gap-3 text-white/85 sm:grid">
-              {h.promises(deposit).map((p) => (
+              {promises.map((p) => (
                 <li key={p} className="flex gap-2.5">
                   <Check className="mt-0.5 size-5 shrink-0 text-primary" /> {p}
                 </li>
@@ -110,13 +112,14 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
                 minLeadHours={rules.minLeadHours}
                 feePercent={rules.feePercent}
                 deposit={deposit}
+                returnOffer={returnOffer}
               />
             ) : (
               <p className="text-sm text-muted-foreground">{h.noRoutes}</p>
             )}
           </div>
           <ul className="grid gap-2.5 text-sm text-white/85 sm:hidden">
-            {h.promises(deposit).map((p) => (
+            {promises.map((p) => (
               <li key={p} className="flex gap-2">
                 <Check className="mt-0.5 size-4 shrink-0 text-primary" /> {p}
               </li>

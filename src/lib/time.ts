@@ -45,6 +45,11 @@ export function formatDateTime(d: Date, lang: "vi" | "en" = "vi") {
   return `${parts.weekday}, ${parts.day}/${parts.month}/${parts.year} ${parts.hour}:${parts.minute}`;
 }
 
+/** Giờ đi của một đơn (tiếng Việt), kèm giờ về nếu là khứ hồi. Dùng cho mọi tin nhắn và danh sách đơn. */
+export function formatTripTime(o: { pickupTime: Date; returnTime: Date | null }) {
+  return `${formatDateTime(o.pickupTime)}${o.returnTime ? ` · khứ hồi, về ${formatDateTime(o.returnTime)}` : ""}`;
+}
+
 export function formatTime(d: Date) {
   return timeFmt.format(d);
 }

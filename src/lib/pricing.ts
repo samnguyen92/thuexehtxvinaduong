@@ -17,6 +17,25 @@ export function minOfferPrice(referencePrice: number, maxDiscount: number) {
   return Math.min(referencePrice, min);
 }
 
+export type ReturnOffer = { discountPercent: number; maxDays: number };
+
+/** Điều kiện khứ hồi đang áp dụng. null = đang tắt, chỉ đặt một chiều. */
+export const returnOfferOf = (rules: { roundTrip: boolean; returnDiscountPercent: number; maxReturnDays: number }): ReturnOffer | null =>
+  rules.roundTrip ? { discountPercent: rules.returnDiscountPercent, maxDays: rules.maxReturnDays } : null;
+
+/** Giá chiều về sau khi giảm, làm tròn xuống 10.000đ để khách luôn được giảm ít nhất đúng mức đã công bố. */
+export function returnLegPrice(basePrice: number, discountPercent: number) {
+  return discountPercent > 0 ? Math.floor((basePrice * (100 - discountPercent)) / 100 / 10_000) * 10_000 : basePrice;
+}
+
+/** Khung giờ về được chọn: sớm nhất là lúc xe đi tới nơi, muộn nhất theo số ngày cho phép. */
+export function returnWindow(pickupTime: Date, durationMinutes: number | null, maxDays: number) {
+  return {
+    earliest: new Date(pickupTime.getTime() + (durationMinutes ?? 60) * 60_000),
+    latest: new Date(pickupTime.getTime() + maxDays * 86400_000),
+  };
+}
+
 /** Cách thanh toán của đơn mới, theo công tắc đặt cọc trong Cài đặt. */
 export const defaultPaymentMode = (rules: { depositRequired: boolean }): PaymentMode => (rules.depositRequired ? "DEPOSIT" : "PAY_DRIVER");
 

@@ -12,6 +12,7 @@ import {
   MapPin,
   MessageCircle,
   Phone,
+  Undo2,
   Users,
   XCircle,
 } from "lucide-react";
@@ -126,6 +127,14 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/[l
           <li className="flex gap-2">
             <CalendarClock className="size-4 shrink-0 text-muted-foreground" /> {formatDateTime(order.pickupTime, lang)}
           </li>
+          {order.returnTime && (
+            <li className="flex gap-2">
+              <Undo2 className="size-4 shrink-0 text-muted-foreground" />
+              <span>
+                {t.booking.roundTrip}, {o.returnAt} {formatDateTime(order.returnTime, lang)}
+              </span>
+            </li>
+          )}
           <li className="flex gap-2">
             <MapPin className="size-4 shrink-0 text-muted-foreground" />
             <span>

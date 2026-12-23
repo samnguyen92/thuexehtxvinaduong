@@ -12,7 +12,7 @@ import { driverShareText } from "@/lib/share-text";
 import { chatButtons, requestButtons } from "@/lib/telegram/buttons";
 import { getTelegram } from "@/lib/telegram/client";
 import { alertGroups, closeDriverPosts, closeGroupMessages, postToDriverGroups, sendPrivate, type GroupAlert } from "@/lib/telegram/groups";
-import { formatDateTime, formatTime } from "@/lib/time";
+import { formatDateTime, formatTripTime, formatTime } from "@/lib/time";
 import { getZalo, sendText, zaloReady } from "./client";
 
 /** Zalo chỉ cho OA gửi tin tư vấn trong 7 ngày kể từ lần người dùng tương tác gần nhất. */
@@ -170,6 +170,9 @@ async function tellAdmins(
 
 // ---------- Nội dung ----------
 
+/** Dòng giờ về, thêm sau dòng "Đón ... tại ...". */
+const returnLine = (o: FullOrder) => (o.returnTime ? `\nKhứ hồi, giờ về: ${formatDateTime(o.returnTime)}` : "");
+
 const route = (o: FullOrder) => `${o.originZone.name} → ${o.destinationZone.name}`;
 
 function forDrivers(o: FullOrder, heading?: string) {
@@ -178,6 +181,7 @@ function forDrivers(o: FullOrder, heading?: string) {
     origin: o.originZone.name,
     destination: o.destinationZone.name,
     pickupTime: o.pickupTime,
+    returnTime: o.returnTime,
     vehicleType: o.vehicleType,
     passengerCount: o.passengerCount,
     totalPrice: o.totalPrice,
@@ -194,7 +198,7 @@ const postToDrivers = (o: FullOrder, title: string) =>
     o,
     `${title}: ${route(o)}`,
     [
-      `🕒 ${formatDateTime(o.pickupTime)}`,
+      `🕒 ${formatTripTime(o)}`,
       `🚙 ${VEHICLE_LABELS[o.vehicleType]} · ${o.passengerCount} khách`,
       `💰 Giá ${formatVnd(o.totalPrice)} · tài xế nhận ${formatVnd(o.driverNetIncome)}`,
       `Mã đơn ${o.code}`,
@@ -204,7 +208,7 @@ const postToDrivers = (o: FullOrder, title: string) =>
 function orderSummary(o: FullOrder) {
   return [
     `Mã đơn ${o.code}: ${route(o)}`,
-    `Đón lúc ${formatDateTime(o.pickupTime)} · ${VEHICLE_LABELS[o.vehicleType]}`,
+    `Đón lúc ${formatTripTime(o)} · ${VEHICLE_LABELS[o.vehicleType]}`,
     `Giá ${formatVnd(o.totalPrice)}`,
   ].join("\n");
 }
@@ -230,7 +234,7 @@ export function notifyOrderCreated(orderId: string) {
   queueNotify(async () => {
     const o = await loadOrder({ id: orderId });
     if (!o) return;
-    const summary = `${o.code}: ${route(o)} · ${formatDateTime(o.pickupTime)}\nGiá ${formatVnd(o.totalPrice)} (tham khảo ${formatVnd(o.referencePrice)})`;
+    const summary = `${o.code}: ${route(o)} · ${formatTripTime(o)}\nGiá ${formatVnd(o.totalPrice)} (tham khảo ${formatVnd(o.referencePrice)})`;
     const [drivers] = await Promise.all([
       activeDrivers(),
       tellGroup("new_order", `${summary}\n${VEHICLE_LABELS[o.vehicleType]} · ${o.passengerCount} khách`, orderPath(o)),
@@ -278,10 +282,10 @@ export function notifyDriverRequest(requestId: string) {
     const o = r && (await loadOrder({ id: r.orderId }));
     if (!r || !o || r.status !== "PENDING" || o.status !== "PENDING_DRIVER") return;
     const who = r.driver ? `${r.driver.fullName} · ${formatPhone(r.driver.phone)} (tài xế HTX)` : `Tài xế chưa có tài khoản: ${r.info ?? "chưa gửi thông tin"}`;
-    await tellAdmins("driver_request", `Xin nhận đơn ${o.code} (${route(o)}, ${formatDateTime(o.pickupTime)}).\n${who}`, orderPath(o), {
+    await tellAdmins("driver_request", `Xin nhận đơn ${o.code} (${route(o)}, ${formatTripTime(o)}).\n${who}`, orderPath(o), {
       orderId: o.id,
       linkLabel: "Duyệt tại:",
-      groupText: `Đơn ${o.code}: ${route(o)} · ${formatDateTime(o.pickupTime)}\n${VEHICLE_LABELS[o.vehicleType]} · tài xế nhận ${formatVnd(o.driverNetIncome)}\n${who}`,
+      groupText: `Đơn ${o.code}: ${route(o)} · ${formatTripTime(o)}\n${VEHICLE_LABELS[o.vehicleType]} · tài xế nhận ${formatVnd(o.driverNetIncome)}\n${who}`,
       action: { type: "request", id: r.id, rows: requestButtons(r.id, Boolean(r.driver)) },
     });
   });
@@ -313,7 +317,7 @@ export function notifyRequestsDecided(orderId: string, since: Date, adminId?: st
         [{ type: "DRIVER", id: r.driverId, zaloUserId: r.zaloUserId, telegramUserId: r.telegramUserId }],
         "request_decided",
         r.status === "APPROVED"
-          ? `HTX đã xác nhận bạn chạy chuyến ${o.code} (${route(o)}, ${formatDateTime(o.pickupTime)}).${o.status === "DRIVER_ASSIGNED" ? " Đang chờ khách thanh toán, HTX sẽ báo khi chuyến chốt." : ""}\nXem chuyến: ${appUrl()}/tai-xe?tab=cua-toi`
+          ? `HTX đã xác nhận bạn chạy chuyến ${o.code} (${route(o)}, ${formatTripTime(o)}).${o.status === "DRIVER_ASSIGNED" ? " Đang chờ khách thanh toán, HTX sẽ báo khi chuyến chốt." : ""}\nXem chuyến: ${appUrl()}/tai-xe?tab=cua-toi`
           : `Đơn ${o.code} đã giao cho tài xế khác. Cảm ơn bạn đã đăng ký. Xem đơn khác: ${appUrl()}/tai-xe`,
         o.id,
       );
@@ -351,7 +355,7 @@ export function notifyEmptyTripBooked(orderId: string) {
       [customerOf(o)],
       "empty_trip_booked",
       [
-        `Đã giữ chỗ chuyến ${o.code} (${route(o)}), đón ${formatDateTime(o.pickupTime)}, giá ${formatVnd(o.totalPrice)}.`,
+        `Đã giữ chỗ chuyến ${o.code} (${route(o)}), đón ${formatTripTime(o)}, giá ${formatVnd(o.totalPrice)}.`,
         `Xe: ${VEHICLE_LABELS[o.vehicleType]} ${vehicleLine(o)}`,
         `Vui lòng chọn cọc hoặc thanh toán toàn bộ và chuyển khoản${deadline} để giữ chuyến:`,
         trackingUrl(o),
@@ -361,7 +365,7 @@ export function notifyEmptyTripBooked(orderId: string) {
     await sendAll(
       [driverOf(o)],
       "empty_trip_booked",
-      `Có khách đặt chuyến bạn đã đăng: ${o.code} (${route(o)}), đón ${formatDateTime(o.pickupTime)}, ${o.passengerCount} khách, giá ${formatVnd(o.totalPrice)} (bạn nhận ${formatVnd(o.driverNetIncome)}). Chờ khách chuyển khoản, HTX sẽ báo khi xác nhận.`,
+      `Có khách đặt chuyến bạn đã đăng: ${o.code} (${route(o)}), đón ${formatTripTime(o)}, ${o.passengerCount} khách, giá ${formatVnd(o.totalPrice)} (bạn nhận ${formatVnd(o.driverNetIncome)}). Chờ khách chuyển khoản, HTX sẽ báo khi xác nhận.`,
       o.id,
     );
     await tellAdmins(
@@ -389,8 +393,8 @@ async function sendConfirmed(o: FullOrder, reassigned: boolean) {
     reassigned
       ? `Đơn ${o.code} (${route(o)}) đã có tài xế mới: ${o.driver?.fullName ?? ""}. Khách đã trả ${formatVnd(o.amountPaid)} từ trước, chuyến chốt luôn.`
       : unpaid
-        ? `Đơn ${o.code} (${route(o)}, ${formatDateTime(o.pickupTime)}) đã chốt với ${o.driver?.fullName ?? "tài xế"}. Không cọc, khách trả tài xế ${formatVnd(remaining)}.`
-        : `Đã nhận ${formatVnd(o.amountPaid)} cho đơn ${o.code} (${route(o)}, ${formatDateTime(o.pickupTime)}). Chuyến đã chốt với ${o.driver?.fullName ?? "tài xế"}.`,
+        ? `Đơn ${o.code} (${route(o)}, ${formatTripTime(o)}) đã chốt với ${o.driver?.fullName ?? "tài xế"}. Không cọc, khách trả tài xế ${formatVnd(remaining)}.`
+        : `Đã nhận ${formatVnd(o.amountPaid)} cho đơn ${o.code} (${route(o)}, ${formatTripTime(o)}). Chuyến đã chốt với ${o.driver?.fullName ?? "tài xế"}.`,
     orderPath(o),
   );
   await sendAll(
@@ -404,7 +408,7 @@ async function sendConfirmed(o: FullOrder, reassigned: boolean) {
           : `HTX đã nhận ${formatVnd(o.amountPaid)} cho chuyến ${o.code}. Chuyến đã được xác nhận.`,
       `Tài xế: ${o.driver?.fullName ?? ""} · ${o.driver ? formatPhone(o.driver.phone) : ""}`,
       `Xe: ${vehicleLine(o)}`,
-      `Đón: ${formatDateTime(o.pickupTime)} tại ${o.pickupAddress}`,
+      `Đón: ${formatDateTime(o.pickupTime)} tại ${o.pickupAddress}${returnLine(o)}`,
       remaining > 0 ? `${unpaid ? "Trả tài xế" : "Còn lại"} ${formatVnd(remaining)}${unpaid ? "" : " trả tài xế"} khi kết thúc chuyến.` : "Bạn đã thanh toán đủ.",
       `Hợp đồng và chi tiết: ${trackingUrl(o)}`,
     ].join("\n"),
@@ -416,7 +420,7 @@ async function sendConfirmed(o: FullOrder, reassigned: boolean) {
     [
       unpaid ? `Chuyến ${o.code} (${route(o)}) đã chốt với bạn. Khách không cọc.` : `Khách đã thanh toán chuyến ${o.code}. Chuyến đã chốt.`,
       `Khách: ${o.customer.fullName} · ${formatPhone(o.customer.phone)}`,
-      `Đón: ${formatDateTime(o.pickupTime)} tại ${o.pickupAddress}`,
+      `Đón: ${formatDateTime(o.pickupTime)} tại ${o.pickupAddress}${returnLine(o)}`,
       `Trả: ${o.dropoffAddress}`,
       remaining > 0 ? `Thu của khách khi xong chuyến: ${formatVnd(remaining)}` : "Khách đã trả toàn bộ cho HTX.",
       unpaid && `Phí HTX ${formatVnd(o.platformFee)} ghi vào công nợ khi chuyến hoàn thành.`,
@@ -450,7 +454,7 @@ export function notifyReleased(orderId: string, prevDriverId: string, penalty: n
       await sendAll(
         [{ type: "DRIVER", ...pickIds(prev) }],
         "driver_withdrew",
-        `Bạn đã rời chuyến ${o.code} (${route(o)}, ${formatDateTime(o.pickupTime)}).${penalty > 0 ? ` Ghi nợ phí huỷ ${formatVnd(penalty)}.` : ""}`,
+        `Bạn đã rời chuyến ${o.code} (${route(o)}, ${formatTripTime(o)}).${penalty > 0 ? ` Ghi nợ phí huỷ ${formatVnd(penalty)}.` : ""}`,
         o.id,
       );
     }
@@ -459,7 +463,7 @@ export function notifyReleased(orderId: string, prevDriverId: string, penalty: n
     await sendAll(others, "reopened", forDrivers(o, "🔁 ĐƠN MỞ LẠI"), o.id);
     await tellAdmins(
       "driver_withdrew",
-      `${prev?.fullName ?? "Tài xế"} bỏ chuyến ${o.code} (${route(o)}, ${formatDateTime(o.pickupTime)}). Đơn mở lại${o.amountPaid > 0 ? `, khách đã trả ${formatVnd(o.amountPaid)}` : ""}.`,
+      `${prev?.fullName ?? "Tài xế"} bỏ chuyến ${o.code} (${route(o)}, ${formatTripTime(o)}). Đơn mở lại${o.amountPaid > 0 ? `, khách đã trả ${formatVnd(o.amountPaid)}` : ""}.`,
       orderPath(o),
       { orderId: o.id },
     );
@@ -497,7 +501,7 @@ export function notifyCancelled(orderId: string, driverId: string | null) {
       o.id,
     );
     if (driverId && o.driver?.id === driverId) {
-      await sendAll([driverOf(o)], "cancelled", `Chuyến ${o.code} (${route(o)}, ${formatDateTime(o.pickupTime)}) đã huỷ. ${reason}`, o.id);
+      await sendAll([driverOf(o)], "cancelled", `Chuyến ${o.code} (${route(o)}, ${formatTripTime(o)}) đã huỷ. ${reason}`, o.id);
     }
     if (o.cancelledBy !== "ADMIN") {
       await tellAdmins(
@@ -645,7 +649,7 @@ export async function runZaloReminders() {
       ].join("\n"),
       o.id,
     );
-    await tellAdmins("no_driver", `Đơn ${o.code} (${route(o)}, ${formatDateTime(o.pickupTime)}) chờ ${minutes} phút chưa có tài xế.`, orderPath(o), { orderId: o.id });
+    await tellAdmins("no_driver", `Đơn ${o.code} (${route(o)}, ${formatTripTime(o)}) chờ ${minutes} phút chưa có tài xế.`, orderPath(o), { orderId: o.id });
   }
 
   const trips = await db
@@ -668,18 +672,45 @@ export async function runZaloReminders() {
     await sendAll(
       [customerOf(o)],
       "trip_reminder",
-      `Nhắc chuyến ${o.code}: đón lúc ${formatDateTime(o.pickupTime)} tại ${o.pickupAddress}.\nTài xế ${o.driver?.fullName ?? ""} · ${o.driver ? formatPhone(o.driver.phone) : ""} · xe ${vehicleLine(o)}.\n${trackingUrl(o)}`,
+      `Nhắc chuyến ${o.code}: đón lúc ${formatDateTime(o.pickupTime)} tại ${o.pickupAddress}${returnLine(o)}.\nTài xế ${o.driver?.fullName ?? ""} · ${o.driver ? formatPhone(o.driver.phone) : ""} · xe ${vehicleLine(o)}.\n${trackingUrl(o)}`,
       o.id,
     );
     await sendAll(
       [driverOf(o)],
       "trip_reminder",
-      `Nhắc chuyến ${o.code}: đón lúc ${formatDateTime(o.pickupTime)} tại ${o.pickupAddress}.\nKhách ${o.customer.fullName} · ${formatPhone(o.customer.phone)}.`,
+      `Nhắc chuyến ${o.code}: đón lúc ${formatDateTime(o.pickupTime)} tại ${o.pickupAddress}${returnLine(o)}.\nKhách ${o.customer.fullName} · ${formatPhone(o.customer.phone)}.`,
       o.id,
     );
   }
 
-  return { remind: due.length, trip: trips.length, keepalive: zaloReady(zalo) ? await keepAlive(now) : 0 };
+  // Khứ hồi: nhắc thêm trước giờ về (xe đang ở nơi đến, khách cần hẹn điểm đón).
+  const returns = await db
+    .update(schema.orders)
+    .set({ returnRemindedAt: new Date(now) })
+    .where(
+      and(
+        inArray(schema.orders.status, ["CONFIRMED", "IN_PROGRESS"]),
+        isNull(schema.orders.returnRemindedAt),
+        lt(schema.orders.pickupTime, new Date(now)),
+        gt(schema.orders.returnTime, new Date(now)),
+        lte(schema.orders.returnTime, new Date(now + 12 * 3600_000)),
+      ),
+    )
+    .returning({ id: schema.orders.id });
+  for (const { id } of returns) {
+    const o = await loadOrder({ id });
+    if (!o?.returnTime) continue;
+    const text = `Nhắc chiều về chuyến ${o.code} (${o.destinationZone.name} → ${o.originZone.name}): ${formatDateTime(o.returnTime)}, đón tại ${o.dropoffAddress}.`;
+    await sendAll(
+      [customerOf(o)],
+      "trip_reminder",
+      `${text}\nTài xế ${o.driver?.fullName ?? ""} · ${o.driver ? formatPhone(o.driver.phone) : ""} · xe ${vehicleLine(o)}.\n${trackingUrl(o)}`,
+      o.id,
+    );
+    await sendAll([driverOf(o)], "trip_reminder", `${text}\nKhách ${o.customer.fullName} · ${formatPhone(o.customer.phone)}.`, o.id);
+  }
+
+  return { remind: due.length, trip: trips.length, returnTrip: returns.length, keepalive: zaloReady(zalo) ? await keepAlive(now) : 0 };
 }
 
 /** Một lần cho mỗi đợt im lặng: tài xế/admin đã 6 ngày chưa nhắn OA. */
