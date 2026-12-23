@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { dict, lp, type Locale } from "@/i18n";
+import { listArticles } from "@/lib/articles";
 import { HUB_CODE, listRoutePages, routePath, shortZone } from "@/lib/routes";
 import { getBookingData } from "@/lib/site";
 import type { Company } from "@/lib/settings";
@@ -10,6 +11,7 @@ export async function SiteFooter({ company, lang }: { company: Company; lang: Lo
   const routes = listRoutePages(await getBookingData())
     .filter((p) => p.origin.code === HUB_CODE)
     .slice(0, 8);
+  const guides = lang === "vi" && (await listArticles()).length > 0;
   const lines = [
     company.taxCode && `${t.taxCode}: ${company.taxCode}`,
     company.transportLicense && `${t.license}: ${company.transportLicense}`,
@@ -43,6 +45,11 @@ export async function SiteFooter({ company, lang }: { company: Company; lang: Lo
           </ul>
         </nav>
         <div className="flex flex-col gap-2 lg:items-end">
+          {guides && (
+            <Link href="/cam-nang" className="hover:text-white">
+              Cẩm nang
+            </Link>
+          )}
           <Link href={lp(lang, "/chinh-sach")} className="hover:text-white">
             {t.policy}
           </Link>

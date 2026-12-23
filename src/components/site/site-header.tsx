@@ -3,15 +3,19 @@ import Image from "next/image";
 import Link from "next/link";
 import { Phone } from "lucide-react";
 import { dict, lp, type Locale } from "@/i18n";
+import { listArticles } from "@/lib/articles";
 import { telHref } from "@/lib/phone";
 import { LangSwitch } from "./lang-switch";
 import { MobileMenu } from "./mobile-menu";
 
-export function SiteHeader({ hotline, lang }: { hotline: string; lang: Locale }) {
+export async function SiteHeader({ hotline, lang }: { hotline: string; lang: Locale }) {
   const t = dict(lang).header;
+  // Cẩm nang chỉ có tiếng Việt, và chỉ vào menu khi đã đăng bài.
+  const guides = lang === "vi" && (await listArticles()).length > 0;
   const links = [
     { href: lp(lang, "/#bang-gia"), label: t.prices },
     { href: lp(lang, "/chuyen-xe"), label: t.trips },
+    ...(guides ? [{ href: "/cam-nang", label: "Cẩm nang" }] : []),
     { href: lp(lang, "/tra-cuu"), label: t.lookup },
     { href: lp(lang, "/#hoi-dap"), label: t.faq },
   ];
@@ -27,7 +31,7 @@ export function SiteHeader({ hotline, lang }: { hotline: string; lang: Locale })
             <span className="block font-heading text-base font-bold tracking-wide">VINADUONG</span>
           </span>
         </Link>
-        <nav className="ml-6 hidden items-center gap-1 text-sm font-medium lg:flex">
+        <nav className="ml-6 hidden items-center gap-1 text-sm font-medium whitespace-nowrap xl:flex">
           {links.map((l) => (
             <Link key={l.href} href={l.href} className="rounded-md px-3 py-2 text-white/80 hover:bg-white/10 hover:text-white">
               {l.label}
@@ -35,7 +39,7 @@ export function SiteHeader({ hotline, lang }: { hotline: string; lang: Locale })
           ))}
         </nav>
         <div className="ml-auto flex items-center gap-1 text-sm">
-          <Link href="/tai-xe" className="hidden rounded-md px-3 py-2 text-white/70 hover:bg-white/10 hover:text-white lg:block">
+          <Link href="/tai-xe" className="hidden rounded-md px-3 py-2 whitespace-nowrap text-white/70 hover:bg-white/10 hover:text-white xl:block">
             {t.drivers}
           </Link>
           <Suspense>

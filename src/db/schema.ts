@@ -356,6 +356,29 @@ export const reviews = pgTable(
   ],
 );
 
+/** Bài cẩm nang trên website (chỉ tiếng Việt). Bài nháp không ai ngoài admin thấy. */
+export const articles = pgTable(
+  "articles",
+  {
+    id: id(),
+    /** Phần cuối địa chỉ trang. Khoá lại sau lần đăng đầu để link đã gửi không hỏng. */
+    slug: text().notNull().unique(),
+    title: text().notNull(),
+    /** Tóm tắt: hiện ở danh sách bài và kết quả Google. */
+    excerpt: text().notNull().default(""),
+    /** Nội dung theo cú pháp đơn giản, xem lib/article-text.ts. */
+    body: text().notNull().default(""),
+    /** Nơi đến bài nói tới: trang bài hiện giá và nút đặt xe, trang tuyến dẫn lại bài. */
+    zoneId: uuid().references(() => zones.id, { onDelete: "set null" }),
+    published: boolean().notNull().default(false),
+    /** Lần đăng đầu tiên. */
+    publishedAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("articles_published").on(t.published, t.publishedAt)],
+);
+
 /** Chống xử lý trùng webhook (Zalo, Sepay...). */
 export const webhookEvents = pgTable("webhook_events", {
   eventId: text().primaryKey(),

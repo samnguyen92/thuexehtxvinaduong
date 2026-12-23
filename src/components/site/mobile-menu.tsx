@@ -7,12 +7,12 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { telHref } from "@/lib/phone";
 
-/** Menu trên điện thoại và máy tính bảng. */
+/** Menu trên điện thoại, máy tính bảng và màn hình hẹp. */
 export function MobileMenu({ links, hotline, label }: { links: { href: string; label: string }[]; hotline: string; label: string }) {
   const [open, setOpen] = useState(false);
   return (
     <Sheet open={open} onOpenChange={setOpen}>
-      <SheetTrigger render={<Button variant="ghost" size="icon" className="size-11 hover:bg-white/10 hover:text-white aria-expanded:bg-white/10 aria-expanded:text-white lg:hidden" aria-label={label} />}>
+      <SheetTrigger render={<Button variant="ghost" size="icon" className="size-11 hover:bg-white/10 hover:text-white aria-expanded:bg-white/10 aria-expanded:text-white xl:hidden" aria-label={label} />}>
         <Menu className="size-6" />
       </SheetTrigger>
       <SheetContent side="right" className="p-4">

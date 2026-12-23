@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, CarFront, Check, Phone } from "lucide-react";
+import { ArticleSection } from "@/components/site/article-list";
+import { listArticles } from "@/lib/articles";
 import { BookRouteLink } from "@/components/site/book-route-link";
 import { FaqList, faqJsonLd } from "@/components/site/faq-list";
 import { JsonLd } from "@/components/site/json-ld";
@@ -36,14 +38,17 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
   const lang = isLocale(raw) ? raw : "vi";
   const t = dict(lang);
   const h = t.home;
-  const [{ zones, routes }, rules, company, trips, reviews, rating] = await Promise.all([
+  const [{ zones, routes }, rules, company, trips, reviews, rating, articles] = await Promise.all([
     getBookingData(),
     getSetting("booking_rules"),
     getSetting("company"),
     listOpenEmptyTrips({ limit: 4 }),
     listPublicReviews({ limit: 6 }),
     publicRating(),
+    // Cẩm nang chỉ có tiếng Việt.
+    lang === "vi" ? listArticles() : [],
   ]);
+  const guides = articles.slice(0, 3);
   const deposit = rules.depositRequired;
   const maxDiscount = maxDiscountOf(rules);
   const returnOffer = returnOfferOf(rules);
@@ -251,6 +256,8 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
       </section>
 
       <ReviewSection reviews={reviews} rating={rating} lang={lang} />
+
+      <ArticleSection articles={guides} title="Cẩm nang trước chuyến đi" />
 
       <section id="hoi-dap" className="mx-auto max-w-3xl scroll-mt-16 px-4 py-12 sm:py-16">
         <h2 className={H2}>{h.faqTitle}</h2>

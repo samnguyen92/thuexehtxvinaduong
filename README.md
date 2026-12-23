@@ -55,6 +55,13 @@ Khách chọn **Khứ hồi** ở form đặt xe và chọn giờ về. Vẫn l�
 giá chiều đi + giá chiều về đã giảm (làm tròn xuống 10.000đ), phí HTX tính trên tổng. Xe bị giữ từ giờ đi tới giờ về khi
 kiểm tra trùng chuyến. Bật/tắt, mức giảm và số ngày chờ tối đa ở **Cài đặt → Luật đặt xe**. Chuyến có sẵn chỉ đi một chiều.
 
+## Cẩm nang
+
+Bài viết cho khách tìm trên Google, ở `/cam-nang` (chỉ tiếng Việt). Admin soạn ở **Cẩm nang**, có khung xem trước; bài nháp
+không ai ngoài admin thấy. Bài gắn với một nơi đến thì hiện giá đang áp dụng của tuyến đó, và trang tuyến dẫn lại bài. Đừng gõ
+giá vào nội dung bài. Địa chỉ trang được giữ cố định sau lần đăng đầu. `npm run db:guides` nạp các bài nháp trong
+`scripts/guides/`, bỏ qua bài đã có.
+
 ## Đánh giá sau chuyến
 
 Chuyến hoàn thành thì khách chấm 1–5 sao và viết nhận xét ngay trên trang đơn (trong 30 ngày, sửa được). Khách đã liên kết

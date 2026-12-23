@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeftRight, Check, ChevronRight, Clock, MapPin, Milestone } from "lucide-react";
+import { ArticleSection } from "@/components/site/article-list";
+import { listArticles } from "@/lib/articles";
 import { FaqList, faqJsonLd } from "@/components/site/faq-list";
 import { JsonLd } from "@/components/site/json-ld";
 import { ReviewSection } from "@/components/site/review-section";
@@ -63,13 +65,16 @@ export default async function RouteDetailPage({ params }: PageProps<"/[lang]/thu
   if (!found) notFound();
   const { data, pages, page } = found;
   const { origin, destination } = page;
-  const [rules, company, trips, reviews, rating] = await Promise.all([
+  const [rules, company, trips, reviews, rating, articles] = await Promise.all([
     getSetting("booking_rules"),
     getSetting("company"),
     listOpenEmptyTrips({ originZoneId: origin.id, destinationZoneId: destination.id, limit: 4 }),
     listPublicReviews({ limit: 3, route: { a: origin.id, b: destination.id } }),
     publicRating(),
+    // Cẩm nang chỉ có tiếng Việt.
+    lang === "vi" ? listArticles() : [],
   ]);
+  const guides = articles.filter((x) => x.zoneId === origin.id || x.zoneId === destination.id).slice(0, 3);
   const d = dict(lang);
   const t = d.routes;
   const deposit = rules.depositRequired;
@@ -260,6 +265,8 @@ export default async function RouteDetailPage({ params }: PageProps<"/[lang]/thu
       <TrustGrid company={company} lang={lang} />
 
       <ReviewSection reviews={reviews} rating={rating} lang={lang} />
+
+      <ArticleSection articles={guides} title={`Cẩm nang đi ${origin.code === HUB_CODE ? b : a}`} />
 
       <section className="mx-auto max-w-3xl px-4 pt-12 sm:pt-16">
         <h2 className={H2}>{t.faqTitle(a, b)}</h2>
