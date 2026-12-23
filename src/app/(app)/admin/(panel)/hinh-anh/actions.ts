@@ -9,25 +9,26 @@ import { firstIssue, type ActionResult } from "@/lib/action-result";
 import { generateImage } from "@/lib/ai/openrouter";
 import { requireAdmin } from "@/lib/auth";
 import { getSetting } from "@/lib/settings";
-import { IMAGE_MODEL, MAX_PROMPT } from "./presets";
+import { IMAGE_MODELS, MAX_PROMPT } from "./presets";
 
 const Schema = z.object({
   prompt: z.string().trim().min(10, "Mô tả ảnh rõ hơn một chút").max(MAX_PROMPT, `Mô tả tối đa ${MAX_PROMPT} ký tự`),
+  model: z.enum(IMAGE_MODELS.map((m) => m.value)),
   ratio: z.enum(["16:9", "4:3", "1:1", "3:4"]),
 });
 
-export async function createImage(input: { prompt: string; ratio: string }): Promise<ActionResult> {
+export async function createImage(input: { prompt: string; ratio: string; model: string }): Promise<ActionResult> {
   await requireAdmin();
   const parsed = Schema.safeParse(input);
   if (!parsed.success) return { ok: false, error: firstIssue(parsed.error) };
   const { apiKey } = await getSetting("ai");
   if (!apiKey) return { ok: false, error: "Chưa có API key OpenRouter. Nhập ở mục AI đặt xe." };
   try {
-    const img = await generateImage(apiKey, { model: IMAGE_MODEL, ...parsed.data });
+    const img = await generateImage(apiKey, parsed.data);
     const { data, info } = await sharp(img.data).resize({ width: 2000, height: 2000, fit: "inside", withoutEnlargement: true }).webp({ quality: 82 }).toBuffer({ resolveWithObject: true });
     await db.insert(schema.siteImages).values({
       prompt: parsed.data.prompt,
-      model: IMAGE_MODEL,
+      model: parsed.data.model,
       data,
       width: info.width,
       height: info.height,

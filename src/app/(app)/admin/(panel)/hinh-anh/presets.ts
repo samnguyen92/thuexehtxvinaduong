@@ -1,6 +1,10 @@
 import type { ImageRatio } from "@/lib/ai/openrouter";
 
-export const IMAGE_MODEL = "google/gemini-nano-banana-3";
+/** Giá đo thực tế (Nano Banana) hoặc theo bảng giá OpenAI mức medium. */
+export const IMAGE_MODELS = [
+  { value: "openai/gpt-5.4-image-2", label: "GPT-5.4 Image 2 (rẻ hơn, khoảng 0,04 USD)", cost: "0,04" },
+  { value: "google/gemini-nano-banana-3", label: "Nano Banana 3 (nét hơn, khoảng 0,06 USD)", cost: "0,06" },
+] as const;
 export const MAX_PROMPT = 2000;
 export const RATIOS: { value: ImageRatio; label: string }[] = [
   { value: "16:9", label: "Ngang rộng (đầu trang)" },

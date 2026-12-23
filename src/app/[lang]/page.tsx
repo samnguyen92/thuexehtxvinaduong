@@ -1,10 +1,13 @@
+import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, CarFront, Check, Phone } from "lucide-react";
+import { ArrowRight, Check, Phone } from "lucide-react";
 import { ArticleSection } from "@/components/site/article-list";
 import { listArticles } from "@/lib/articles";
 import { BookRouteLink } from "@/components/site/book-route-link";
 import { FaqList, faqJsonLd } from "@/components/site/faq-list";
 import { JsonLd } from "@/components/site/json-ld";
+import { HeroBackdrop } from "@/components/site/hero-backdrop";
+import { PlaceCard } from "@/components/site/place-card";
 import { TripCard } from "@/components/site/trip-card";
 import { ReviewSection } from "@/components/site/review-section";
 import { TrustGrid } from "@/components/site/trust-grid";
@@ -18,6 +21,7 @@ import { listRoutePages, routePath } from "@/lib/routes";
 import { listPublicReviews, publicRating } from "@/lib/reviews";
 import { getSetting } from "@/lib/settings";
 import { getBookingData } from "@/lib/site";
+import { CAR_PHOTOS, HERO_PHOTO } from "@/lib/site-photos";
 import { BookingForm } from "./booking-form";
 
 // Bảng giá đổi trong trang quản trị gọi revalidateSite(); chuyến tài xế đăng đổi thường nên làm mới mỗi phút.
@@ -67,6 +71,7 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
       ),
     }))
     .filter((row) => row.prices.some(Boolean));
+  const places = table.filter((row) => row.page);
   const lowest = (i: number) => Math.min(...table.flatMap((row) => row.prices[i] ?? []));
 
   const faq = h.faq({ deposit, feePercent: rules.feePercent, freeCancelHours: rules.freeCancelHours, minLeadHours: rules.minLeadHours, returnOffer });
@@ -93,23 +98,19 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
         ]}
       />
 
-      <section className="relative overflow-hidden bg-brand-black text-white">
-        <div className="absolute inset-y-0 right-0 hidden w-1/3 bg-primary [clip-path:polygon(35%_0,100%_0,100%_100%,0_100%)] lg:block" />
-        <div className={`${SECTION} relative grid gap-5 py-6 lg:grid-cols-[1fr_28rem] lg:items-start lg:gap-12 lg:py-14`}>
-          <div className="lg:pt-6">
-            <p className="hidden text-sm font-semibold tracking-wider text-primary sm:block">{h.kicker}</p>
-            <h1 className="font-heading text-[1.75rem] leading-tight font-bold text-balance sm:mt-2 sm:text-4xl lg:text-5xl">
-              {h.title} <span className="block text-primary">{h.titleAccent}</span>
+      <section className="relative isolate overflow-hidden bg-brand-black text-white">
+        <HeroBackdrop />
+        <div className={`${SECTION} grid gap-6 py-8 sm:py-12 lg:grid-cols-[1fr_28rem] lg:items-start lg:gap-12 lg:py-16`}>
+          <div className="lg:pt-4">
+            <p className="text-xs font-semibold tracking-[0.18em] text-white/80 sm:text-sm">
+              <span className="mr-3 inline-block h-px w-8 bg-primary align-middle" />
+              {h.kicker}
+            </p>
+            <h1 className="mt-3 font-heading text-[2rem] leading-[1.1] font-bold text-balance sm:text-5xl lg:text-[3.4rem]">
+              {h.title} <span className="block text-primary brightness-125">{h.titleAccent}</span>
             </h1>
-            <p className="mt-2 text-sm text-white/70 sm:hidden">{h.mobileTagline}</p>
-            <p className="mt-4 hidden max-w-xl text-lg text-white/70 sm:block">{h.intro}</p>
-            <ul className="mt-6 hidden gap-3 text-white/85 sm:grid">
-              {promises.map((p) => (
-                <li key={p} className="flex gap-2.5">
-                  <Check className="mt-0.5 size-5 shrink-0 text-primary" /> {p}
-                </li>
-              ))}
-            </ul>
+            <p className="mt-3 text-sm text-white/85 sm:hidden">{h.mobileTagline}</p>
+            <p className="mt-5 hidden max-w-xl text-lg text-white/85 sm:block">{h.intro}</p>
           </div>
           <div id="dat-xe" className="scroll-mt-20 rounded-2xl bg-background p-4 text-foreground shadow-2xl sm:p-6">
             <h2 className="mb-4 font-heading text-xl font-semibold">{h.bookTitle}</h2>
@@ -127,15 +128,38 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
               <p className="text-sm text-muted-foreground">{h.noRoutes}</p>
             )}
           </div>
-          <ul className="grid gap-2.5 text-sm text-white/85 sm:hidden">
+        </div>
+        <div className="border-t border-white/10 bg-brand-black">
+          <ul className={`${SECTION} grid gap-x-8 gap-y-3 py-6 text-sm text-white/85 sm:grid-cols-2 ${promises.length > 3 ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
             {promises.map((p) => (
-              <li key={p} className="flex gap-2">
+              <li key={p} className="flex gap-2.5">
                 <Check className="mt-0.5 size-4 shrink-0 text-primary" /> {p}
               </li>
             ))}
           </ul>
         </div>
       </section>
+
+      {places.length > 0 && hub && (
+        <section className={`${SECTION} pt-14 sm:pt-20`}>
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 className={H2}>{h.placesTitle}</h2>
+              <p className="mt-2 text-muted-foreground">{h.placesIntro(zoneName(hub, lang))}</p>
+            </div>
+            <Link href={lp(lang, "/thue-xe")} className="flex items-center gap-1 py-1 font-medium text-primary">
+              {t.routes.seeAll} <ArrowRight className="size-4" />
+            </Link>
+          </div>
+          <ul className="mt-8 grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3">
+            {places.map((row) => row.page && (
+              <li key={row.zone.id}>
+                <PlaceCard route={row.page} lang={lang} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <TrustGrid company={company} lang={lang} />
 
@@ -223,17 +247,22 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
           {VEHICLE_TYPES.map((v, i) => {
             const car = h.fleet[v as keyof typeof h.fleet];
             return (
-              <li key={v} className="flex gap-4 rounded-xl border bg-background p-5">
-                <CarFront className={i ? "size-12 shrink-0 text-primary" : "mt-1 size-9 shrink-0 text-primary"} strokeWidth={1.5} />
-                <div>
-                  <h3 className="font-heading text-lg font-semibold">{car.title}</h3>
-                  <p className="text-sm font-medium">{car.fit}</p>
+              <li key={v} className="overflow-hidden rounded-2xl border bg-background shadow-sm">
+                <div className="relative aspect-[16/10]">
+                  <Image src={CAR_PHOTOS[v]} alt="" fill sizes="(min-width: 1152px) 552px, (min-width: 640px) 50vw, 100vw" className="object-cover" />
+                  <span className="absolute right-3 bottom-3 rounded-full bg-black/60 px-2.5 py-1 text-xs text-white">{h.illustration}</span>
+                </div>
+                <div className="p-5 sm:p-6">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+                    <h3 className="font-heading text-xl font-semibold">{car.title}</h3>
+                    {Number.isFinite(lowest(i)) && (
+                      <p className="text-sm">
+                        {h.from} <b className="font-heading text-lg text-primary tabular-nums">{formatVnd(lowest(i))}</b>
+                      </p>
+                    )}
+                  </div>
+                  <p className="mt-1 text-sm font-medium">{car.fit}</p>
                   <p className="mt-1.5 text-sm text-muted-foreground">{car.text}</p>
-                  {Number.isFinite(lowest(i)) && (
-                    <p className="mt-3 text-sm">
-                      {h.from} <b className="font-heading text-lg text-primary tabular-nums">{formatVnd(lowest(i))}</b>
-                    </p>
-                  )}
                 </div>
               </li>
             );
@@ -241,18 +270,19 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
         </ul>
       </section>
 
-      <section className={`${SECTION} pt-12 sm:pt-16`}>
-        <h2 className={H2}>{h.stepsTitle}</h2>
-        <ol className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-          {h.steps(deposit, maxDiscount > 0).map((s, i) => (
-            <li key={s.title} className="border-t-2 border-primary pt-4">
-              <h3 className="font-heading font-semibold">
-                {i + 1}. {s.title}
-              </h3>
-              <p className="mt-1.5 text-sm text-muted-foreground">{s.text}</p>
-            </li>
-          ))}
-        </ol>
+      <section className="mt-14 bg-brand-black py-14 text-white sm:mt-20 sm:py-20">
+        <div className={SECTION}>
+          <h2 className={H2}>{h.stepsTitle}</h2>
+          <ol className="mt-8 grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
+            {h.steps(deposit, maxDiscount > 0).map((s, i) => (
+              <li key={s.title}>
+                <span className="font-heading text-5xl font-bold text-primary">{i + 1}</span>
+                <h3 className="mt-3 font-heading text-lg font-semibold">{s.title}</h3>
+                <p className="mt-1.5 text-sm leading-relaxed text-white/70">{s.text}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
       </section>
 
       <ReviewSection reviews={reviews} rating={rating} lang={lang} />
@@ -264,18 +294,19 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
         <FaqList items={faq} />
       </section>
 
-      <section className="border-t bg-background">
-        <div className={`${SECTION} flex flex-wrap items-center justify-between gap-4 py-10`}>
+      <section className="relative isolate overflow-hidden bg-brand-black text-white">
+        <Image src={HERO_PHOTO} alt="" fill sizes="100vw" className="-z-10 object-cover object-[50%_60%] opacity-45" />
+        <div className={`${SECTION} flex flex-wrap items-center justify-between gap-6 py-14 sm:py-20`}>
           <div>
             <h2 className={H2}>{h.ctaTitle}</h2>
-            <p className="mt-1 text-muted-foreground">{h.ctaText}</p>
+            <p className="mt-2 text-white/80">{h.ctaText}</p>
           </div>
           <div className="flex flex-wrap gap-3">
             <Button size="lg" className="h-12 px-6 text-base" nativeButton={false} render={<a href="#dat-xe" />}>
               {h.ctaBook}
             </Button>
             {company.hotline && (
-              <Button size="lg" variant="outline" className="h-12 px-6 text-base" nativeButton={false} render={<a href={telHref(company.hotline)} />}>
+              <Button size="lg" variant="outline" className="h-12 border-white/40 bg-transparent px-6 text-base text-white hover:bg-white/10 hover:text-white" nativeButton={false} render={<a href={telHref(company.hotline)} />}>
                 <Phone /> {company.hotline}
               </Button>
             )}

@@ -104,6 +104,9 @@ export const en: Dict = {
         ? { title: "Get your contract & ride", text: "The e-contract and your driver's phone number arrive as soon as you pay." }
         : { title: "Pay after the trip", text: "Pay the driver directly when you arrive, exactly the agreed fare." },
     ],
+    illustration: "Illustrative photo",
+    placesTitle: "Where are you going?",
+    placesIntro: (hub: string) => `Private car with pickup at your door in ${hub}, one fare for the whole car.`,
     priceTitle: (hub: string) => `Fares from ${hub}`,
     priceIntro: "One-way fare for the whole car, same price for the return direction. Fuel, tolls and driver included.",
     destination: "Destination",

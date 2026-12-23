@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeftRight, Check, ChevronRight, Clock, MapPin, Milestone } from "lucide-react";
 import { ArticleSection } from "@/components/site/article-list";
 import { listArticles } from "@/lib/articles";
 import { FaqList, faqJsonLd } from "@/components/site/faq-list";
+import { HeroBackdrop } from "@/components/site/hero-backdrop";
 import { JsonLd } from "@/components/site/json-ld";
 import { ReviewSection } from "@/components/site/review-section";
 import { RouteCard } from "@/components/site/route-card";
@@ -18,6 +20,7 @@ import { maxDiscountOf, returnLegPrice, returnOfferOf } from "@/lib/pricing";
 import { listPublicReviews, publicRating } from "@/lib/reviews";
 import { HUB_CODE, listRoutePages, routePath, shortZone } from "@/lib/routes";
 import { getSetting } from "@/lib/settings";
+import { CAR_PHOTOS, heroPhoto } from "@/lib/site-photos";
 import { getBookingData } from "@/lib/site";
 import { formatDuration } from "@/lib/time";
 import { BookingForm } from "../../booking-form";
@@ -139,9 +142,9 @@ export default async function RouteDetailPage({ params }: PageProps<"/[lang]/thu
         ]}
       />
 
-      <section className="relative overflow-hidden bg-brand-black text-white">
-        <div className="absolute inset-y-0 right-0 hidden w-1/3 bg-primary [clip-path:polygon(35%_0,100%_0,100%_100%,0_100%)] lg:block" />
-        <div className={`${SECTION} relative grid gap-5 py-5 lg:grid-cols-[1fr_28rem] lg:items-start lg:gap-12 lg:py-12`}>
+      <section className="relative isolate overflow-hidden bg-brand-black text-white">
+        <HeroBackdrop src={heroPhoto(destination.code === HUB_CODE ? origin.code : destination.code)} />
+        <div className={`${SECTION} grid gap-5 py-5 lg:grid-cols-[1fr_28rem] lg:items-start lg:gap-12 lg:py-12`}>
           <div>
             <nav aria-label={t.breadcrumb} className="flex flex-wrap items-center gap-1 text-sm text-white/70">
               <Link href={lp(lang, "/")} className="hover:text-white">
@@ -153,7 +156,7 @@ export default async function RouteDetailPage({ params }: PageProps<"/[lang]/thu
               </Link>
             </nav>
             <h1 className="mt-3 font-heading text-[1.75rem] leading-tight font-bold text-balance sm:text-4xl lg:mt-6 lg:text-5xl">
-              {t.titleLead} <span className="block text-primary">{t.pair(a, b)}</span>
+              {t.titleLead} <span className="block text-primary brightness-125">{t.pair(a, b)}</span>
             </h1>
             <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-sm text-white/85 sm:mt-5 sm:text-base">
               {page.distanceKm && (
@@ -167,7 +170,7 @@ export default async function RouteDetailPage({ params }: PageProps<"/[lang]/thu
                 </li>
               )}
             </ul>
-            <p className="mt-5 hidden max-w-xl text-lg text-white/70 sm:block">{t.intro(a, b)}</p>
+            <p className="mt-5 hidden max-w-xl text-lg text-white/85 sm:block">{t.intro(a, b)}</p>
             <ul className="mt-6 hidden gap-3 text-white/85 sm:grid">
               {d.home.promises(deposit, returnOffer?.discountPercent).map((p) => (
                 <li key={p} className="flex gap-2.5">
@@ -202,19 +205,27 @@ export default async function RouteDetailPage({ params }: PageProps<"/[lang]/thu
             const back = returnOffer && reverse?.prices.find((x) => x.vehicleType === p.vehicleType)?.price;
             const backPrice = back ? returnLegPrice(back, returnOffer.discountPercent) : 0;
             return (
-              <li key={p.vehicleType} className="rounded-xl border bg-background p-5">
-                <h3 className="font-heading text-lg font-semibold">{d.common.vehicle[p.vehicleType]}</h3>
-                <p className="mt-1 font-heading text-3xl font-bold text-primary tabular-nums">{formatVnd(p.price)}</p>
-                {back ? (
-                  <p className="mt-1 text-sm font-medium">
-                    {t.roundTripPrice(formatVnd(p.price + backPrice), back > backPrice ? formatVnd(back - backPrice) : "")}
-                  </p>
-                ) : null}
-                {car && (
-                  <p className="mt-2 text-sm text-muted-foreground">
-                    {car.fit}. {car.text}
-                  </p>
+              <li key={p.vehicleType} className="overflow-hidden rounded-2xl border bg-background shadow-sm">
+                {CAR_PHOTOS[p.vehicleType] && (
+                  <div className="relative aspect-[16/9]">
+                    <Image src={CAR_PHOTOS[p.vehicleType]} alt="" fill sizes="(min-width: 1152px) 552px, (min-width: 640px) 50vw, 100vw" className="object-cover" />
+                    <span className="absolute right-3 bottom-3 rounded-full bg-black/60 px-2.5 py-1 text-xs text-white">{d.home.illustration}</span>
+                  </div>
                 )}
+                <div className="p-5">
+                  <h3 className="font-heading text-lg font-semibold">{d.common.vehicle[p.vehicleType]}</h3>
+                  <p className="mt-1 font-heading text-3xl font-bold text-primary tabular-nums">{formatVnd(p.price)}</p>
+                  {back ? (
+                    <p className="mt-1 text-sm font-medium">
+                      {t.roundTripPrice(formatVnd(p.price + backPrice), back > backPrice ? formatVnd(back - backPrice) : "")}
+                    </p>
+                  ) : null}
+                  {car && (
+                    <p className="mt-2 text-sm text-muted-foreground">
+                      {car.fit}. {car.text}
+                    </p>
+                  )}
+                </div>
               </li>
             );
           })}

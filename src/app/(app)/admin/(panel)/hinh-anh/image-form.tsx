@@ -8,18 +8,19 @@ import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { createImage, deleteImage } from "./actions";
-import { MAX_PROMPT, PRESETS, RATIOS } from "./presets";
+import { IMAGE_MODELS, MAX_PROMPT, PRESETS, RATIOS } from "./presets";
 
 export function ImageForm({ disabled }: { disabled: boolean }) {
   const [prompt, setPrompt] = useState("");
   const [ratio, setRatio] = useState<string>("4:3");
+  const [model, setModel] = useState<string>(IMAGE_MODELS[0].value);
   const [pending, start] = useTransition();
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
     start(async () => {
       try {
-        const res = await createImage({ prompt, ratio });
+        const res = await createImage({ prompt, ratio, model });
         if (res.ok) toast.success(res.message);
         else toast.error(res.error);
       } catch {
@@ -43,6 +44,15 @@ export function ImageForm({ disabled }: { disabled: boolean }) {
       <Field label="Mô tả ảnh" hint="Viết tiếng Việt bình thường. Sửa mẫu có sẵn thoải mái.">
         <Textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} maxLength={MAX_PROMPT} rows={6} required disabled={pending} />
       </Field>
+      <Field label="Model vẽ ảnh">
+        <NativeSelect value={model} onChange={(e) => setModel(e.target.value)} disabled={pending}>
+          {IMAGE_MODELS.map((m) => (
+            <option key={m.value} value={m.value}>
+              {m.label}
+            </option>
+          ))}
+        </NativeSelect>
+      </Field>
       <Field label="Khổ ảnh">
         <NativeSelect value={ratio} onChange={(e) => setRatio(e.target.value)} disabled={pending}>
           {RATIOS.map((r) => (
@@ -56,7 +66,7 @@ export function ImageForm({ disabled }: { disabled: boolean }) {
         <Button type="submit" disabled={disabled || pending || !prompt.trim()}>
           {pending ? <Loader2 className="animate-spin" /> : <Sparkles />} {pending ? "Đang tạo, có thể mất 1–2 phút..." : "Tạo ảnh"}
         </Button>
-        <p className="text-xs text-muted-foreground">Mỗi ảnh tốn khoảng 0,05 USD trong tài khoản OpenRouter.</p>
+        <p className="text-xs text-muted-foreground">Mỗi ảnh tốn khoảng {IMAGE_MODELS.find((m) => m.value === model)?.cost} USD trong tài khoản OpenRouter.</p>
       </div>
     </form>
   );

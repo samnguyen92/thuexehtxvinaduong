@@ -103,6 +103,9 @@ export const vi = {
         ? { title: "Nhận hợp đồng, lên xe", text: "Có hợp đồng điện tử và số điện thoại tài xế ngay sau khi cọc." }
         : { title: "Đi xong mới trả tiền", text: "Trả trực tiếp cho tài xế khi kết thúc chuyến, đúng giá đã chốt." },
     ],
+    illustration: "Ảnh minh hoạ",
+    placesTitle: "Bạn muốn đi đâu?",
+    placesIntro: (hub: string) => `Xe riêng đón tận nơi từ ${hub}, giá trọn gói cho cả xe.`,
     priceTitle: (hub: string) => `Bảng giá từ ${hub}`,
     priceIntro: "Giá trọn gói một chiều cho cả xe, cùng giá cho chiều ngược lại. Đã gồm xăng, cầu đường, tài xế.",
     destination: "Điểm đến",

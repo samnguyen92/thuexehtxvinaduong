@@ -95,7 +95,14 @@ export async function generateImage(apiKey: string, opts: { model: string; promp
       "HTTP-Referer": process.env.APP_URL || "http://localhost:3000",
       "X-Title": "Vinaduong Hinh Anh",
     },
-    body: JSON.stringify({ model: opts.model, prompt: opts.prompt, aspect_ratio: opts.ratio, resolution: "2K", n: 1 }),
+    body: JSON.stringify({
+      model: opts.model,
+      prompt: opts.prompt,
+      aspect_ratio: opts.ratio,
+      n: 1,
+      // Mỗi hãng nhận một tham số riêng: OpenAI theo chất lượng, Google theo độ phân giải.
+      ...(opts.model.startsWith("openai/") ? { quality: "medium" } : { resolution: "2K" }),
+    }),
     signal: AbortSignal.timeout(150_000),
     cache: "no-store",
   });
