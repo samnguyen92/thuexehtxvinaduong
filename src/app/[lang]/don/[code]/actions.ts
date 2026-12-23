@@ -2,10 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import type { ActionResult } from "@/lib/action-result";
+import { firstIssue, type ActionResult } from "@/lib/action-result";
 import { BANKS } from "@/lib/banks";
 import { formatVnd } from "@/lib/labels";
 import { cancelOrder, loadOrderForCustomer, raisePrice, saveRefundAccount, setPaymentMode } from "@/lib/orders";
+import { revalidateSite } from "@/lib/revalidate";
+import { saveReview } from "@/lib/reviews";
 import { isLocale, type Locale } from "@/i18n/config";
 import { trResult } from "@/i18n/errors";
 
@@ -77,4 +79,35 @@ async function customerRefundAccountVi(code: string, token: string, fd: FormData
   if (accountName.length < 3) return { ok: false, error: "Nhập tên chủ tài khoản" };
   const res = await saveRefundAccount(order.id, { bankBin: bank.bin, bankName: bank.name, accountNumber, accountName });
   return res.ok ? done(order.code, "Đã gửi số tài khoản. HTX sẽ chuyển hoàn sớm.") : res;
+}
+
+const ReviewSchema = z.object({
+  rating: z.number().int().min(1, "Chọn số sao").max(5, "Chọn số sao"),
+  comment: z
+    .string()
+    .trim()
+    .max(600, "Nhận xét tối đa 600 ký tự")
+    .transform((v) => v || null),
+  allowPublic: z.boolean(),
+});
+
+export async function customerReview(
+  code: string,
+  token: string,
+  input: { rating: number; comment: string; allowPublic: boolean },
+  lang?: string,
+): Promise<ActionResult> {
+  return trResult(await customerReviewVi(code, token, input), L(lang));
+}
+
+async function customerReviewVi(code: string, token: string, input: unknown): Promise<ActionResult> {
+  const order = await owned(code, token);
+  if (!order) return { ok: false, error: "Không tìm thấy đơn" };
+  const parsed = ReviewSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: firstIssue(parsed.error) };
+  const res = await saveReview(order, parsed.data);
+  if (!res.ok) return res;
+  // Sửa nhận xét đang hiện trên web: gỡ xuống chờ duyệt lại.
+  revalidateSite();
+  return done(order.code);
 }

@@ -4,6 +4,7 @@ import { BookRouteLink } from "@/components/site/book-route-link";
 import { FaqList, faqJsonLd } from "@/components/site/faq-list";
 import { JsonLd } from "@/components/site/json-ld";
 import { TripCard } from "@/components/site/trip-card";
+import { ReviewSection } from "@/components/site/review-section";
 import { TrustGrid } from "@/components/site/trust-grid";
 import { Button } from "@/components/ui/button";
 import { listOpenEmptyTrips } from "@/lib/empty-trips";
@@ -12,6 +13,7 @@ import { VEHICLE_TYPES, formatVnd } from "@/lib/labels";
 import { telHref } from "@/lib/phone";
 import { maxDiscountOf, returnOfferOf } from "@/lib/pricing";
 import { listRoutePages, routePath } from "@/lib/routes";
+import { listPublicReviews, publicRating } from "@/lib/reviews";
 import { getSetting } from "@/lib/settings";
 import { getBookingData } from "@/lib/site";
 import { BookingForm } from "./booking-form";
@@ -34,11 +36,13 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
   const lang = isLocale(raw) ? raw : "vi";
   const t = dict(lang);
   const h = t.home;
-  const [{ zones, routes }, rules, company, trips] = await Promise.all([
+  const [{ zones, routes }, rules, company, trips, reviews, rating] = await Promise.all([
     getBookingData(),
     getSetting("booking_rules"),
     getSetting("company"),
     listOpenEmptyTrips({ limit: 4 }),
+    listPublicReviews({ limit: 6 }),
+    publicRating(),
   ]);
   const deposit = rules.depositRequired;
   const maxDiscount = maxDiscountOf(rules);
@@ -245,6 +249,8 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
           ))}
         </ol>
       </section>
+
+      <ReviewSection reviews={reviews} rating={rating} lang={lang} />
 
       <section id="hoi-dap" className="mx-auto max-w-3xl scroll-mt-16 px-4 py-12 sm:py-16">
         <h2 className={H2}>{h.faqTitle}</h2>

@@ -285,6 +285,22 @@ export const vi = {
     submitHint: (deposit: boolean): string =>
       deposit ? "Giữ chỗ chưa mất tiền. Bước sau bạn chọn cọc hoặc thanh toán toàn bộ qua VietQR." : "Không cần đặt cọc. Đặt xong là chuyến chốt ngay.",
   },
+  reviews: {
+    title: "Khách đi rồi nói gì",
+    intro: "Nhận xét của khách đã đi xong chuyến với HTX.",
+    average: (avg: string, n: number) => `${avg}/5 từ ${n} đánh giá của khách đã đi`,
+    stars: (n: string) => `${n} trên 5 sao`,
+    ask: "Chuyến đi của bạn thế nào?",
+    levels: ["Rất tệ", "Tệ", "Tạm được", "Tốt", "Rất tốt"],
+    comment: "Nhận xét (không bắt buộc)",
+    placeholder: "Tài xế, xe, giờ đón...",
+    allow: "Cho HTX đăng nhận xét này lên website, kèm tên rút gọn (vd An N.) và tuyến đã đi.",
+    chooseStars: "Chọn số sao trước khi gửi",
+    submit: "Gửi đánh giá",
+    thanks: "Cảm ơn bạn đã đánh giá",
+    yours: (n: number) => `Bạn cho ${n}/5 sao.`,
+    edit: "Sửa đánh giá",
+  },
   order: {
     metaTitle: "Đơn đặt xe",
     sent: "Đã gửi yêu cầu đặt xe",

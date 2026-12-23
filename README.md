@@ -55,6 +55,13 @@ Khách chọn **Khứ hồi** ở form đặt xe và chọn giờ về. Vẫn l�
 giá chiều đi + giá chiều về đã giảm (làm tròn xuống 10.000đ), phí HTX tính trên tổng. Xe bị giữ từ giờ đi tới giờ về khi
 kiểm tra trùng chuyến. Bật/tắt, mức giảm và số ngày chờ tối đa ở **Cài đặt → Luật đặt xe**. Chuyến có sẵn chỉ đi một chiều.
 
+## Đánh giá sau chuyến
+
+Chuyến hoàn thành thì khách chấm 1–5 sao và viết nhận xét ngay trên trang đơn (trong 30 ngày, sửa được). Khách đã liên kết
+Zalo được nhắn mời; khách khác thì admin bấm **Sao chép lời mời đánh giá** ở trang đơn để gửi tay. Nhận xét chỉ lên web khi
+khách đồng ý và admin duyệt ở **Đánh giá**; khách sửa thì phải duyệt lại. Điểm trung bình tính trên mọi đánh giá, kể cả
+nhận xét không đăng, và chỉ hiện khi có từ 5 đánh giá.
+
 ## Đặt cọc
 
 Mặc định khách phải cọc (= phí HTX) hoặc trả toàn bộ thì chuyến mới chốt. Tắt **Cài đặt → Luật đặt xe → Khách phải

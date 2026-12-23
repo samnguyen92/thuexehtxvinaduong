@@ -37,6 +37,8 @@ import { getZalo, oaChatUrl, zaloReady } from "@/lib/zalo/client";
 import { ensureLinkCode } from "@/lib/zalo/link";
 import { ZaloLinkCard } from "@/components/zalo-link-card";
 import { cancelSettlement } from "@/lib/cancel-policy";
+import { canReview } from "@/lib/reviews";
+import { ReviewForm } from "./review-form";
 import { CancelOrder, PaymentChoice, RaisePrice, RefundAccountForm } from "./customer-controls";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/don/[code]">): Promise<Metadata> {
@@ -73,6 +75,8 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/[l
     s === "PENDING_DRIVER"
       ? await db.$count(schema.driverRequests, and(eq(schema.driverRequests.orderId, order.id), eq(schema.driverRequests.status, "PENDING")))
       : 0;
+  const review = s === "COMPLETED" ? ((await db.query.reviews.findFirst({ where: eq(schema.reviews.orderId, order.id) })) ?? null) : null;
+  const reviewOpen = canReview(order, nowMs());
   const live = s === "PENDING_DRIVER" || s === "DRIVER_ASSIGNED";
   const waitingMinutes = (nowMs() - order.createdAt.getTime()) / 60_000;
   const content = transferContent(order.code);
@@ -320,6 +324,16 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/[l
           <Button variant="outline" render={<a href={contractUrl} target="_blank" rel="noopener" />} nativeButton={false}>
             <FileText /> {o.contract}
           </Button>
+        </section>
+      )}
+
+      {reviewOpen && (
+        <section id="danh-gia" className="scroll-mt-20 rounded-2xl border bg-background p-4">
+          <ReviewForm
+            code={order.code}
+            token={token}
+            current={review && { rating: review.rating, comment: review.comment, allowPublic: review.allowPublic }}
+          />
         </section>
       )}
 

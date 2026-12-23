@@ -12,6 +12,7 @@ import { formatDateTime } from "./time";
 import {
   notifyAssigned,
   notifyCancelled,
+  notifyCompleted,
   notifyConfirmed,
   notifyOrderCreated,
   notifyPaymentShort,
@@ -493,7 +494,7 @@ const NEXT: Partial<Record<OrderStatus, OrderStatus>> = {
 
 /** Bắt đầu chạy / hoàn thành chuyến. */
 export async function advanceTrip(orderId: string, actor: { type: "DRIVER" | "ADMIN"; id: string }, driverId?: string): Promise<Result> {
-  return db.transaction(async (tx): Promise<Result> => {
+  const res = await db.transaction(async (tx): Promise<Result<{ completed: boolean }>> => {
     // Khoá dòng đơn: bấm hai lần không ghi phí hai lần, không lẫn với lúc ghi nhận tiền.
     const [order] = await tx.select().from(schema.orders).where(eq(schema.orders.id, orderId)).for("update");
     if (!order) return { ok: false, error: "Không tìm thấy đơn" };
@@ -516,8 +517,10 @@ export async function advanceTrip(orderId: string, actor: { type: "DRIVER" | "AD
       });
     }
     await logEvent(tx, { orderId, type: to === "IN_PROGRESS" ? "started" : "completed", actor: actor.type, actorId: actor.id, fromStatus: order.status, toStatus: to });
-    return { ok: true };
+    return { ok: true, completed: to === "COMPLETED" };
   });
+  if (res.ok && res.completed) notifyCompleted(orderId);
+  return res;
 }
 
 /**

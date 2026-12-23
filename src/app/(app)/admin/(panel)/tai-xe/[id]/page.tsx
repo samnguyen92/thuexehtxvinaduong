@@ -9,6 +9,7 @@ import { db, schema } from "@/db";
 import { LEDGER_KIND_LABELS, formatVnd } from "@/lib/labels";
 import { driverLedger } from "@/lib/ledger";
 import { formatPhone } from "@/lib/phone";
+import { reviewStats } from "@/lib/reviews";
 import { formatDateTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { LedgerForm } from "./ledger-form";
@@ -20,7 +21,7 @@ export default async function DriverLedgerPage({ params }: PageProps<"/admin/tai
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const driver = await db.query.drivers.findFirst({ where: eq(schema.drivers.id, id) });
   if (!driver) notFound();
-  const { balance, entries } = await driverLedger(id, 200);
+  const [{ balance, entries }, rating] = await Promise.all([driverLedger(id, 200), reviewStats(id)]);
 
   return (
     <>
@@ -31,6 +32,11 @@ export default async function DriverLedgerPage({ params }: PageProps<"/admin/tai
         <h1 className="font-heading text-2xl font-semibold">{driver.fullName}</h1>
         <span className="text-muted-foreground tabular-nums">{formatPhone(driver.phone)}</span>
         {driver.status === "ACTIVE" ? <Badge className="bg-emerald-600">Hoạt động</Badge> : <Badge variant="destructive">Tạm khoá</Badge>}
+        {rating.count > 0 && (
+          <span className="text-sm text-muted-foreground">
+            Khách chấm {rating.average.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}/5 ({rating.count} chuyến)
+          </span>
+        )}
       </div>
 
       <div className="grid min-w-0 grid-cols-1 gap-6">

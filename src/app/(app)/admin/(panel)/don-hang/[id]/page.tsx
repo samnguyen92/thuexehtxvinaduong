@@ -10,10 +10,11 @@ import { Button } from "@/components/ui/button";
 import { db, schema } from "@/db";
 import { ORDER_STATUS_LABELS, PAYMENT_MODE_LABELS, VEHICLE_LABELS, formatVnd } from "@/lib/labels";
 import { expireOverdueOrders, loadOrder } from "@/lib/orders";
-import { ZALO_KIND_LABELS } from "@/lib/zalo/notify";
+import { ZALO_KIND_LABELS, reviewInviteText } from "@/lib/zalo/notify";
 import { phoneInText } from "@/lib/zalo/driver-requests";
 import { formatPhone } from "@/lib/phone";
 import { getSetting } from "@/lib/settings";
+import { canReview } from "@/lib/reviews";
 import { driverShareText } from "@/lib/share-text";
 import { formatDateTime, nowMs, timeAgo } from "@/lib/time";
 import { cancelSettlement } from "@/lib/cancel-policy";
@@ -102,7 +103,7 @@ export default async function OrderDetailPage({ params }: PageProps<"/admin/don-
   const order = await loadOrder({ id });
   if (!order) notFound();
 
-  const [zaloMessages, events, payments, drivers, vehicles, rules, requests] = await Promise.all([
+  const [zaloMessages, events, payments, drivers, vehicles, rules, requests, review] = await Promise.all([
     db.query.zaloMessages.findMany({ where: eq(schema.zaloMessages.orderId, id), orderBy: [desc(schema.zaloMessages.createdAt)] }),
     db.query.orderEvents.findMany({ where: eq(schema.orderEvents.orderId, id), orderBy: [desc(schema.orderEvents.createdAt)] }),
     db.query.payments.findMany({ where: eq(schema.payments.orderId, id), orderBy: [asc(schema.payments.createdAt)] }),
@@ -118,6 +119,7 @@ export default async function OrderDetailPage({ params }: PageProps<"/admin/don-
     }),
     getSetting("booking_rules"),
     order.status === "PENDING_DRIVER" ? loadRequests(id) : [],
+    db.query.reviews.findFirst({ where: eq(schema.reviews.orderId, id) }),
   ]);
 
   const s = order.status;
@@ -291,6 +293,16 @@ export default async function OrderDetailPage({ params }: PageProps<"/admin/don-
               <Button variant="outline" render={<a href={`/don/${order.code}/hop-dong`} target="_blank" rel="noopener" />} nativeButton={false}>
                 <FileText /> Hợp đồng PDF
               </Button>
+            )}
+            {review ? (
+              <p className="text-sm">
+                Khách đánh giá <b>{review.rating}/5 sao</b>.{" "}
+                <Link href={`/admin/danh-gia?tab=${!review.allowPublic || !review.comment ? "rieng" : { PENDING: "cho-duyet", PUBLISHED: "dang-hien", HIDDEN: "da-an" }[review.status]}`} className="text-primary underline">
+                  Xem đánh giá
+                </Link>
+              </p>
+            ) : (
+              canReview(order, now) && <CopyButton text={reviewInviteText(order)} label="Sao chép lời mời đánh giá" size="default" />
             )}
             {(s === "PENDING_DRIVER" || s === "DRIVER_ASSIGNED" || s === "CONFIRMED") && (
               <CancelDialog orderId={order.id} warnings={{ CUSTOMER: warn("CUSTOMER"), ADMIN: warn("ADMIN") }} />

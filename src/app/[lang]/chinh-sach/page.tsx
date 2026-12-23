@@ -87,6 +87,7 @@ export default async function PolicyPage({ params }: PageProps<"/[lang]/chinh-sa
           <h2>Personal information</h2>
           <p>Your name, phone number and addresses are used only to carry out the trip and draw up the transport contract. Your phone number is shared with the driver only once the trip is confirmed.</p>
           <p className="mt-2">While your booking waits for a driver, its code, route, pickup time, car type, number of passengers and fare are shown to the cooperative&apos;s drivers so they can accept it. Signed-in drivers also see the pickup and drop-off addresses and your notes, but not your name or phone number.</p>
+          <p className="mt-2">If you review a trip, the cooperative sees your review with your booking. A comment is published on the website only if you agree, with your short name and the route, never your phone number. To have it removed, contact us.</p>
           <p className="mt-2">Messages you send in the website chat are stored so we can help you. They are processed by an AI service to write replies, and our staff can read them.</p>
         </article>
       </main>
@@ -161,6 +162,7 @@ export default async function PolicyPage({ params }: PageProps<"/[lang]/chinh-sa
         <h2>Thông tin cá nhân</h2>
         <p>Họ tên, số điện thoại và địa chỉ chỉ dùng để thực hiện chuyến đi và lập hợp đồng vận chuyển. Số điện thoại chỉ chia sẻ cho tài xế sau khi chuyến được chốt.</p>
         <p className="mt-2">Trong lúc chờ tài xế, mã đơn, tuyến, giờ đón, loại xe, số khách và giá được gửi tới tài xế của HTX để họ nhận chuyến, không hiện công khai trên website. Tài xế đã đăng nhập xem thêm được địa chỉ và ghi chú, nhưng không thấy họ tên và số điện thoại của bạn.</p>
+        <p className="mt-2">Khi bạn đánh giá chuyến đi, HTX xem được đánh giá kèm đơn của bạn. Nhận xét chỉ được đăng lên website khi bạn đồng ý, kèm tên rút gọn và tuyến đã đi, không kèm số điện thoại. Muốn gỡ xuống, bạn liên hệ HTX.</p>
         <p className="mt-2">Tin nhắn bạn gửi ở khung chat website được lưu để hỗ trợ bạn, được gửi tới dịch vụ AI để soạn câu trả lời, và nhân viên HTX có thể đọc.</p>
       </article>
     </main>

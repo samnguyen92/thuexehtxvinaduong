@@ -1,6 +1,7 @@
-import { relations } from "drizzle-orm";
+import { relations, sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   index,
   integer,
   jsonb,
@@ -53,6 +54,8 @@ export const paymentMethod = pgEnum("payment_method", ["VIETQR", "CASH", "OTHER"
 export const ledgerKind = pgEnum("ledger_kind", ["PENALTY", "FEE", "PAYOUT", "SETTLEMENT", "ADJUST"]);
 /** OPEN: đang nhận khách · BOOKED: đã có khách đặt · CANCELLED: tài xế/admin huỷ · EXPIRED: quá giờ chạy. */
 export const emptyTripStatus = pgEnum("empty_trip_status", ["OPEN", "BOOKED", "CANCELLED", "EXPIRED"]);
+/** Nhận xét của khách · PENDING: chờ admin duyệt · PUBLISHED: hiện trên web · HIDDEN: không đăng. */
+export const reviewStatus = pgEnum("review_status", ["PENDING", "PUBLISHED", "HIDDEN"]);
 /** MATCHED: đã ghi vào đơn · UNMATCHED: chưa tìm được đơn · IGNORED: admin bỏ qua (không phải tiền đặt xe). */
 export const bankTxStatus = pgEnum("bank_tx_status", ["MATCHED", "UNMATCHED", "IGNORED"]);
 
@@ -61,6 +64,7 @@ export type OrderStatus = (typeof orderStatus.enumValues)[number];
 export type PaymentMode = (typeof paymentMode.enumValues)[number];
 export type LedgerKind = (typeof ledgerKind.enumValues)[number];
 export type EmptyTripStatus = (typeof emptyTripStatus.enumValues)[number];
+export type ReviewStatus = (typeof reviewStatus.enumValues)[number];
 export type DriverRequestStatus = "PENDING" | "APPROVED" | "REJECTED" | "CLOSED";
 export type ChatStatus = "bot" | "waiting" | "human" | "closed";
 export type ChatRole = "user" | "bot" | "staff" | "system";
@@ -323,6 +327,33 @@ export const driverLedger = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("driver_ledger_driver").on(t.driverId, t.createdAt)],
+);
+
+/** Đánh giá của khách sau chuyến, mỗi đơn một đánh giá. */
+export const reviews = pgTable(
+  "reviews",
+  {
+    id: id(),
+    orderId: uuid()
+      .notNull()
+      .unique()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    driverId: uuid().references(() => drivers.id),
+    rating: integer().notNull(),
+    comment: text(),
+    /** Khách đồng ý đăng nhận xét lên web (kèm tên rút gọn). */
+    allowPublic: boolean().notNull().default(false),
+    /** Tên rút gọn hiện trên web, vd "An N.". */
+    displayName: text().notNull(),
+    status: reviewStatus().notNull().default("PENDING"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("reviews_status").on(t.status, t.createdAt),
+    index("reviews_driver").on(t.driverId),
+    check("reviews_rating_range", sql`${t.rating} between 1 and 5`),
+  ],
 );
 
 /** Chống xử lý trùng webhook (Zalo, Sepay...). */
@@ -614,6 +645,11 @@ export const driverRequests = pgTable(
 );
 
 // ---------- Quan hệ (cho db.query ... with) ----------
+
+export const reviewsRelations = relations(reviews, ({ one }) => ({
+  order: one(orders, { fields: [reviews.orderId], references: [orders.id] }),
+  driver: one(drivers, { fields: [reviews.driverId], references: [drivers.id] }),
+}));
 
 export const ordersRelations = relations(orders, ({ one, many }) => ({
   customer: one(customers, { fields: [orders.customerId], references: [customers.id] }),

@@ -37,6 +37,8 @@ export const ZALO_KIND_LABELS: Record<string, string> = {
   remind_raise: "Nhắc tăng giá",
   no_driver: "Chờ lâu chưa có tài xế",
   trip_reminder: "Nhắc chuyến",
+  review_invite: "Mời đánh giá",
+  review: "Khách đánh giá",
   keepalive: "Nhắc giữ kết nối",
   driver_request: "Tài xế xin nhận đơn",
   request_decided: "Trả lời tài xế xin nhận đơn",
@@ -145,6 +147,7 @@ const GROUP_KINDS = {
   payment_refund: ["payment", "↩️ Cần hoàn tiền"],
   refund_account: ["payment", "↩️ Khách gửi tài khoản nhận hoàn"],
   bank_unmatched: ["payment", "❓ Tiền vào chưa rõ đơn"],
+  review: ["order_progress", "⭐ Khách đánh giá chuyến"],
   chat_handoff: ["chat", "💬 Khách chat website"],
 } as const satisfies Record<string, readonly [TelegramEvent, string]>;
 type AdminKind = keyof typeof GROUP_KINDS;
@@ -511,6 +514,39 @@ export function notifyCancelled(orderId: string, driverId: string | null) {
         { orderId: o.id },
       );
     }
+  });
+}
+
+/** Lời mời đánh giá: bot gửi qua Zalo, hoặc admin sao chép gửi tay cho khách chưa liên kết. */
+export const reviewInviteText = (o: { code: string; trackingToken: string; locale: string }) =>
+  o.locale === "en"
+    ? `Thank you for travelling with us (trip ${o.code}). How was it? Your review takes less than a minute: ${trackingUrl(o)}#danh-gia`
+    : `Cảm ơn bạn đã đi chuyến ${o.code} cùng HTX. Bạn dành một phút đánh giá chuyến đi giúp HTX nhé: ${trackingUrl(o)}#danh-gia`;
+
+export function notifyCompleted(orderId: string) {
+  queueNotify(async () => {
+    const o = await loadOrder({ id: orderId });
+    if (o) await sendAll([customerOf(o)], "review_invite", reviewInviteText(o), o.id);
+  });
+}
+
+export function notifyReview(orderId: string) {
+  queueNotify(async () => {
+    const [o, r] = await Promise.all([loadOrder({ id: orderId }), db.query.reviews.findFirst({ where: eq(schema.reviews.orderId, orderId) })]);
+    if (!o || !r) return;
+    await tellAdmins(
+      "review",
+      [
+        `Đơn ${o.code} (${route(o)}): ${r.rating}/5 sao${o.driver ? ` · tài xế ${o.driver.fullName}` : ""}.`,
+        r.comment,
+        r.rating <= 2 && "Khách chưa hài lòng, nên gọi lại sớm.",
+        r.comment && r.allowPublic && "Khách cho đăng nhận xét, chờ duyệt.",
+      ]
+        .filter(Boolean)
+        .join("\n"),
+      "/admin/danh-gia",
+      { orderId: o.id },
+    );
   });
 }
 

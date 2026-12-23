@@ -286,6 +286,22 @@ export const en: Dict = {
     submitHint: (deposit: boolean) =>
       deposit ? "Booking is free. Next you choose to pay a deposit or the full fare by VietQR." : "No deposit needed. Your trip is confirmed as soon as you book.",
   },
+  reviews: {
+    title: "What our passengers say",
+    intro: "From passengers who have completed a trip with us.",
+    average: (avg: string, n: number) => `${avg}/5 from ${n} passenger reviews`,
+    stars: (n: string) => `${n} out of 5 stars`,
+    ask: "How was your trip?",
+    levels: ["Very poor", "Poor", "Okay", "Good", "Very good"],
+    comment: "Comment (optional)",
+    placeholder: "The driver, the car, pickup time...",
+    allow: "The cooperative may publish this comment on its website with my short name (e.g. John S.) and the route.",
+    chooseStars: "Choose a star rating first",
+    submit: "Send review",
+    thanks: "Thank you for your review",
+    yours: (n: number) => `You gave ${n}/5 stars.`,
+    edit: "Edit review",
+  },
   order: {
     metaTitle: "Your booking",
     sent: "Booking request sent",
