@@ -8,7 +8,14 @@ export const HERO_PHOTO = `${DIR}/dau-trang.webp`;
 export const CAR_PHOTOS: Record<string, string> = { "4_SEAT": `${DIR}/xe-4-cho.webp`, "7_SEAT": `${DIR}/xe-7-cho.webp` };
 
 /** Nơi nào chưa có ảnh chụp thì thẻ dùng hình vẽ của cẩm nang. */
-const PLACES: Record<string, string> = { VUNG_TAU: `${DIR}/vung-tau.webp` };
+const PLACES: Record<string, string> = {
+  VUNG_TAU: `${DIR}/vung-tau.webp`,
+  DA_LAT: `${DIR}/da-lat.webp`,
+  CAN_GIO: `${DIR}/can-gio.webp`,
+  CAN_THO: `${DIR}/can-tho.webp`,
+  PHAN_THIET: `${DIR}/phan-thiet.webp`,
+  TRA_VINH: `${DIR}/tra-vinh.webp`,
+};
 
 export const placePhoto = (zoneCode: string) => PLACES[zoneCode] ?? coverOf(zoneCode).src;
 export const heroPhoto = (zoneCode: string) => PLACES[zoneCode] ?? HERO_PHOTO;
