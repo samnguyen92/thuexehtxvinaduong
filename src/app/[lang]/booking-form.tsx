@@ -40,6 +40,7 @@ export function BookingForm({
   minLeadHours,
   feePercent,
   deposit,
+  initial,
 }: {
   zones: BookingZone[];
   routes: BookingRoute[];
@@ -49,6 +50,8 @@ export function BookingForm({
   feePercent: number;
   /** Khách có phải đặt cọc không. */
   deposit: boolean;
+  /** Tuyến điền sẵn (trang tuyến). */
+  initial?: PickRoute;
 }) {
   const [state, action] = useActionState(bookTrip, undefined);
   const lang = useLang();
@@ -56,8 +59,8 @@ export function BookingForm({
   const b = t.booking;
   const [step, setStep] = useState<1 | 2>(1);
   const hcm = zones[0]?.id ?? "";
-  const [origin, setOrigin] = useState(hcm);
-  const [destination, setDestination] = useState("");
+  const [origin, setOrigin] = useState(initial?.origin ?? hcm);
+  const [destination, setDestination] = useState(initial?.destination ?? "");
   const [vehicle, setVehicle] = useState<VehicleType>("7_SEAT");
   const [pickupTime, setPickupTime] = useState("");
   const [offer, setOffer] = useState<number | null>(null);

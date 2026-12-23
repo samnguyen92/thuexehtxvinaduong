@@ -19,8 +19,7 @@ const sans = Be_Vietnam_Pro({
   weight: ["400", "500", "600", "700"],
 });
 
-export const dynamicParams = false;
-
+// Không đặt dynamicParams = false ở đây: Next áp cho cả cây trang, tuyến mới thêm trong quản trị sẽ thành 404.
 export function generateStaticParams() {
   return LOCALES.map((lang) => ({ lang }));
 }

@@ -35,6 +35,7 @@ Triển khai: xem [docs/huong-dan-trien-khai.md](docs/huong-dan-trien-khai.md).
 |---|---|
 | `/` (`/en`) | Khách đặt xe, trả giá (bản tiếng Anh dưới `/en`) |
 | `/don/[mã]?t=...` | Khách theo dõi đơn, chọn cọc/thanh toán toàn bộ, quét VietQR, tải hợp đồng |
+| `/thue-xe`, `/thue-xe/[tuyến]` | Danh sách tuyến và trang riêng từng tuyến (vd `/thue-xe/hcm-di-vung-tau`), tự tạo từ bảng giá. Đường đi, điểm đón trả của từng nơi ở `src/i18n/zone-guides.ts` |
 | `/tra-cuu` | Khách tìm lại đơn bằng mã + SĐT |
 | `/chuyen-xe` | Khách xem và giữ chỗ chuyến tài xế đăng ("Chuyến có sẵn", cũng hiện trên trang chủ). `/xe-rong` chuyển về đây |
 | `/tai-xe` | Chỉ tài xế đăng nhập (SĐT + mã 6 số) mới thấy đơn đang chờ: nhận đơn ngay, đăng chuyến, bỏ chuyến, bắt đầu/hoàn thành chuyến, xem công nợ |

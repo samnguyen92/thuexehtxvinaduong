@@ -1,9 +1,15 @@
 import Link from "next/link";
 import { dict, lp, type Locale } from "@/i18n";
+import { HUB_CODE, listRoutePages, routePath, shortZone } from "@/lib/routes";
+import { getBookingData } from "@/lib/site";
 import type { Company } from "@/lib/settings";
 
-export function SiteFooter({ company, lang }: { company: Company; lang: Locale }) {
+export async function SiteFooter({ company, lang }: { company: Company; lang: Locale }) {
   const t = dict(lang).footer;
+  const r = dict(lang).routes;
+  const routes = listRoutePages(await getBookingData())
+    .filter((p) => p.origin.code === HUB_CODE)
+    .slice(0, 8);
   const lines = [
     company.taxCode && `${t.taxCode}: ${company.taxCode}`,
     company.transportLicense && `${t.license}: ${company.transportLicense}`,
@@ -13,7 +19,7 @@ export function SiteFooter({ company, lang }: { company: Company; lang: Locale }
   ].filter(Boolean);
   return (
     <footer className="bg-brand-black text-white/70">
-      <div className="mx-auto grid max-w-6xl gap-6 px-4 pt-10 pb-6 text-sm sm:grid-cols-[2fr_1fr]">
+      <div className="mx-auto grid max-w-6xl gap-6 px-4 pt-10 pb-6 text-sm sm:grid-cols-2 lg:grid-cols-[2fr_1.5fr_1fr]">
         <div>
           <p className="font-heading text-base font-semibold text-white">{company.name}</p>
           <ul className="mt-2 space-y-1">
@@ -22,7 +28,21 @@ export function SiteFooter({ company, lang }: { company: Company; lang: Locale }
             ))}
           </ul>
         </div>
-        <div className="flex flex-col gap-2 sm:items-end">
+        <nav aria-label={r.listTitle}>
+          <Link href={lp(lang, "/thue-xe")} className="font-heading font-semibold text-white hover:underline">
+            {r.listTitle}
+          </Link>
+          <ul className="mt-2 grid gap-2">
+            {routes.map((p) => (
+              <li key={p.slug}>
+                <Link href={lp(lang, routePath(p))} className="hover:text-white">
+                  {r.pair(shortZone(p.origin, lang), shortZone(p.destination, lang))}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <div className="flex flex-col gap-2 lg:items-end">
           <Link href={lp(lang, "/chinh-sach")} className="hover:text-white">
             {t.policy}
           </Link>
