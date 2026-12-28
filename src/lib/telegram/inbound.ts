@@ -17,6 +17,7 @@ import {
 } from "./client";
 import { claimFromButton, handleDriverPrivate } from "./drivers";
 import { TELEGRAM_EVENTS, withOpenLink } from "./groups";
+import { handleLeadButton, isLeadAction } from "./leads";
 import { ADMIN_START, consumeTelegramCode } from "./link";
 
 /** Số xe tối đa hiện thành nút; nhiều hơn thì chọn trong trang quản trị. */
@@ -51,13 +52,13 @@ async function handleGroup(token: string, botUsername: string, msg: Message) {
   const threadId = msg.is_topic_message && msg.message_thread_id ? String(msg.message_thread_id) : "";
   const reply = (html: string) => sendHtml(token, chatId, html, { threadId: threadId || undefined });
 
-  const code = await consumeTelegramCode(["GROUP", "DRIVER_GROUP"], (cmd[2] ?? "").toUpperCase());
+  const code = await consumeTelegramCode(["GROUP", "DRIVER_GROUP", "LEAD_GROUP"], (cmd[2] ?? "").toUpperCase());
   if (!code) {
     await reply("❌ Mã liên kết không đúng hoặc đã hết hạn.\nLấy mã mới trong trang quản trị, mục <b>Telegram</b>.");
     return;
   }
   const title = msg.chat.title || "Nhóm Telegram";
-  const kind = code.kind === "DRIVER_GROUP" ? ("DRIVER" as const) : ("STAFF" as const);
+  const kind = code.kind === "DRIVER_GROUP" ? ("DRIVER" as const) : code.kind === "LEAD_GROUP" ? ("LEAD" as const) : ("STAFF" as const);
   const events = kind === "STAFF" ? TELEGRAM_EVENTS : [];
   await db
     .insert(schema.telegramGroups)
@@ -70,6 +71,10 @@ async function handleGroup(token: string, botUsername: string, msg: Message) {
     await reply(
       `✅ Đã liên kết nhóm tài xế <b>${escapeHtml(title)}</b>.\nĐơn mới sẽ đăng vào đây. Muốn chạy đơn nào, bấm <b>Nhận đơn</b> dưới tin; HTX duyệt rồi bot nhắn riêng cho bạn.`,
     );
+    return;
+  }
+  if (kind === "LEAD") {
+    await reply(`✅ Đã liên kết nhóm liên hệ khách <b>${escapeHtml(title)}</b>.\nKhách tiềm năng sẽ báo vào đây. Bấm <b>Tôi liên hệ</b> trước khi nhắn khách để không ai nhắn trùng.`);
     return;
   }
   await reply(`✅ Đã liên kết nhóm <b>${escapeHtml(title)}</b>.\nTừ giờ đơn mới, tài xế xin nhận đơn và khách cần hỗ trợ sẽ báo vào đây.`);
@@ -119,6 +124,7 @@ async function handleButton(token: string, botUsername: string, q: Callback) {
     where: and(eq(schema.users.telegramUserId, String(q.from.id)), eq(schema.users.active, true)),
     columns: { id: true, name: true },
   });
+  if (isLeadAction(button.action)) return handleLeadButton(q, button.action, button.id, admin ?? null, answer);
   if (!admin) return answer("Telegram của bạn chưa liên kết với tài khoản quản trị. Mở trang quản trị → Telegram → Telegram của bạn, liên kết rồi bấm lại.", true);
 
   if (button.action === "take") return takeChat(button.id, admin, answer);

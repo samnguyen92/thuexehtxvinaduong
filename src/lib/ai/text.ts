@@ -3,15 +3,7 @@ import { lookup } from "node:dns/promises";
 import { BlockList, isIP } from "node:net";
 import { parse } from "node-html-parser";
 
-/** Bỏ dấu, chữ thường, chỉ giữ chữ và số: để so khớp không phụ thuộc cách gõ dấu. */
-export const plain = (s: string) =>
-  s
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .replace(/đ/gi, "d")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
+export { plain } from "./plain";
 
 /** Chuẩn hoá khoảng trắng nhưng giữ ngắt đoạn. Bỏ ký tự NUL vì Postgres không lưu được. */
 export function normalizeText(s: string) {
@@ -97,10 +89,11 @@ async function assertPublic(u: URL) {
   if (ips.some((ip) => PRIVATE.check(ip, isIP(ip) === 6 ? "ipv6" : "ipv4"))) throw new DocumentError("Không hỗ trợ địa chỉ nội bộ");
 }
 
-export async function extractFromUrl(url: string): Promise<{ title: string; text: string }> {
+/** Tải một trang công khai (chặn địa chỉ nội bộ, giới hạn dung lượng). */
+export async function fetchPublic(url: string, timeoutMs = 20_000): Promise<{ url: URL; type: string; buf: Buffer }> {
   if (!URL.canParse(url)) throw new DocumentError("Link không hợp lệ");
   let u = new URL(url);
-  const signal = AbortSignal.timeout(20_000);
+  const signal = AbortSignal.timeout(timeoutMs);
   let res: Response;
   try {
     // Tự đi theo chuyển hướng để kiểm tra từng địa chỉ.
@@ -121,8 +114,17 @@ export async function extractFromUrl(url: string): Promise<{ title: string; text
       if (size > MAX_PAGE_BYTES) throw new DocumentError("Trang quá lớn (trên 5 MB)");
       parts.push(part);
     }
-    const buf = Buffer.concat(parts);
-    const type = res.headers.get("content-type") ?? "";
+    return { url: u, type: res.headers.get("content-type") ?? "", buf: Buffer.concat(parts) };
+  } catch (e) {
+    if (e instanceof DocumentError) throw e;
+    console.error("[tài liệu] Không tải được trang:", e);
+    throw new DocumentError("Không tải được trang, kiểm tra lại link");
+  }
+}
+
+export async function extractFromUrl(url: string): Promise<{ title: string; text: string }> {
+  const { url: u, type, buf } = await fetchPublic(url);
+  try {
     if (type.includes("application/pdf")) {
       return { title: decodeURIComponent(u.pathname.split("/").pop() || u.hostname), text: await extractFromFile("x.pdf", buf) };
     }
@@ -130,8 +132,8 @@ export async function extractFromUrl(url: string): Promise<{ title: string; text
     return extractFromHtml(buf.toString("utf8"), u.hostname);
   } catch (e) {
     if (e instanceof DocumentError) throw e;
-    console.error("[tài liệu] Không tải được trang:", e);
-    throw new DocumentError("Không tải được trang, kiểm tra lại link");
+    console.error("[tài liệu] Không đọc được trang:", e);
+    throw new DocumentError("Không đọc được nội dung trang này");
   }
 }
 

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <title>Gửi cho bot</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <h1>Gửi cho bot</h1>
+    <p id="status" role="status"></p>
+    <form id="send" hidden>
+      <label>Dán bài cần gửi<textarea name="content" rows="4" minlength="5" required></textarea></label>
+      <label>Link bài<input name="url" type="url" placeholder="https://..." /></label>
+      <button>Gửi</button>
+    </form>
+    <section id="recent" hidden>
+      <h2>Vừa gửi</h2>
+      <ul id="history"></ul>
+    </section>
+    <details id="settings">
+      <summary>Kết nối</summary>
+      <form id="connect">
+        <label>Mã kết nối<input name="token" type="password" autocomplete="off" required /></label>
+        <label>Địa chỉ website<input name="site" type="url" required /></label>
+        <button>Lưu và kiểm tra</button>
+      </form>
+    </details>
+    <script src="popup.js"></script>
+  </body>
+</html>

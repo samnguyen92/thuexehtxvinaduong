@@ -16,23 +16,25 @@ import { ADMIN_START, activeTelegramCode, driverBotUrl } from "@/lib/telegram/li
 import { formatTime, nowMs, timeAgo } from "@/lib/time";
 import { SettingsForm } from "../cai-dat/settings-form";
 import { ActionButton } from "./action-button";
-import { disconnectTelegram, newDriverGroupCode, newGroupCode, newMyLink, removeGroup, saveGroup, saveTelegramBot, testGroup, unlinkMyTelegram } from "./actions";
+import { disconnectTelegram, newDriverGroupCode, newGroupCode, newLeadGroupCode, newMyLink, removeGroup, saveGroup, saveTelegramBot, testGroup, unlinkMyTelegram } from "./actions";
 
 export const metadata: Metadata = { title: "Telegram" };
 
 export default async function TelegramPage() {
   const admin = await requireAdmin();
-  const [tg, allGroups, groupCode, driverCode, myCode, me, linkedDrivers] = await Promise.all([
+  const [tg, allGroups, groupCode, driverCode, leadCode, myCode, me, linkedDrivers] = await Promise.all([
     getTelegram(),
     db.query.telegramGroups.findMany({ orderBy: [asc(schema.telegramGroups.createdAt)] }),
     activeTelegramCode("GROUP"),
     activeTelegramCode("DRIVER_GROUP"),
+    activeTelegramCode("LEAD_GROUP"),
     activeTelegramCode("ADMIN", admin.id),
     db.query.users.findFirst({ where: eq(schema.users.id, admin.id), columns: { telegramUserId: true, telegramName: true } }),
     db.$count(schema.drivers, and(eq(schema.drivers.status, "ACTIVE"), isNotNull(schema.drivers.telegramUserId))),
   ]);
   const groups = allGroups.filter((g) => g.kind === "STAFF");
   const driverGroups = allGroups.filter((g) => g.kind === "DRIVER");
+  const leadGroups = allGroups.filter((g) => g.kind === "LEAD");
   const now = nowMs();
   const connected = Boolean(tg.botToken);
   const waitingMe = !me?.telegramUserId && myCode;
@@ -40,7 +42,7 @@ export default async function TelegramPage() {
   return (
     <>
       <PageHeader title="Telegram" description="Bot báo việc vào nhóm điều hành, duyệt tài xế, tiếp nhận khách, và đăng đơn mới vào nhóm tài xế." />
-      {connected && (groupCode || driverCode || waitingMe) && <AutoRefresh seconds={5} />}
+      {connected && (groupCode || driverCode || leadCode || waitingMe) && <AutoRefresh seconds={5} />}
 
       <div className="grid min-w-0 grid-cols-1 gap-6">
         <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-background p-4">
@@ -146,6 +148,28 @@ export default async function TelegramPage() {
           </section>
         )}
         {connected && driverGroups.map((g) => <GroupForm key={g.id} group={g} now={now} />)}
+
+        {connected && (
+          <section className="rounded-xl border bg-background">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b p-4">
+              <div>
+                <h2 className="font-medium">Nhóm liên hệ khách ({leadGroups.length})</h2>
+                <p className="text-sm text-muted-foreground">
+                  Nhận khách ở mục Tìm khách kèm nút Tôi liên hệ. Tin có số điện thoại khách nên chỉ thêm người được giao liên hệ.
+                </p>
+              </div>
+              <ActionButton action={newLeadGroupCode} variant="outline">
+                <Plus /> Liên kết nhóm liên hệ khách
+              </ActionButton>
+            </div>
+            {leadCode ? (
+              <LinkSteps botUsername={tg.botUsername} code={leadCode} />
+            ) : (
+              leadGroups.length === 0 && <p className="p-4 text-sm text-muted-foreground">Chưa có nhóm nào. Khách tìm được chỉ hiện trong trang quản trị.</p>
+            )}
+          </section>
+        )}
+        {connected && leadGroups.map((g) => <GroupForm key={g.id} group={g} now={now} />)}
       </div>
     </>
   );
@@ -170,16 +194,22 @@ function LinkSteps({ botUsername, code }: { botUsername: string; code: { code: s
   );
 }
 
+const KIND = {
+  STAFF: { name: "Nhóm điều hành", toggle: "Bật báo vào nhóm này" },
+  DRIVER: { name: "Nhóm tài xế", toggle: "Đăng đơn mới vào nhóm này" },
+  LEAD: { name: "Nhóm liên hệ khách", toggle: "Báo khách mới vào nhóm này" },
+};
+
 function GroupForm({ group: g, now }: { group: typeof schema.telegramGroups.$inferSelect; now: number }) {
   return (
     <div className="grid gap-2">
       <SettingsForm
         title={g.title}
-        description={`${g.kind === "DRIVER" ? "Nhóm tài xế" : "Nhóm điều hành"} · ${g.lastSentAt ? `Báo lần cuối ${timeAgo(g.lastSentAt, now)}` : "Chưa báo tin nào"}`}
+        description={`${KIND[g.kind].name} · ${g.lastSentAt ? `Báo lần cuối ${timeAgo(g.lastSentAt, now)}` : "Chưa báo tin nào"}`}
         action={saveGroup.bind(null, g.id)}
       >
         {g.lastError && <p className="rounded-lg bg-destructive/10 p-2 text-sm text-destructive sm:col-span-2">{g.lastError}</p>}
-        <Check name="enabled" defaultChecked={g.enabled} label={g.kind === "DRIVER" ? "Đăng đơn mới vào nhóm này" : "Bật báo vào nhóm này"} strong />
+        <Check name="enabled" defaultChecked={g.enabled} label={KIND[g.kind].toggle} strong />
         {g.kind === "STAFF" &&
           TELEGRAM_EVENTS.map((e) => <Check key={e} name={e} defaultChecked={g.events.includes(e)} label={TELEGRAM_EVENT_LABELS[e]} />)}
       </SettingsForm>

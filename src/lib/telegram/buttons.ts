@@ -1,3 +1,4 @@
+import type { LeadStatus } from "@/db/schema";
 import type { Keyboard } from "./client";
 
 /**
@@ -10,8 +11,22 @@ function unpack(s: string) {
   return h.length === 32 ? `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}` : null;
 }
 
-/** approve/reject: bước hỏi lại · assign/rejected: thực hiện · back: quay lại · take: tiếp nhận chat · claim: tài xế xin nhận đơn. */
-const CODES = { approve: "ra", assign: "rv", reject: "rj", rejected: "rx", back: "rb", take: "ct", claim: "dn" } as const;
+/** approve/reject: bước hỏi lại · assign/rejected: thực hiện · back: quay lại · take: tiếp nhận chat · claim: tài xế xin nhận đơn · lead*: khách tiềm năng. */
+const CODES = {
+  approve: "ra",
+  assign: "rv",
+  reject: "rj",
+  rejected: "rx",
+  back: "rb",
+  take: "ct",
+  claim: "dn",
+  leadTake: "lt",
+  leadSkip: "ls",
+  leadWon: "lw",
+  leadLost: "lo",
+  leadRefused: "lx",
+  leadRelease: "lr",
+} as const;
 type Action = keyof typeof CODES;
 
 const data = (a: Action, ...ids: string[]) => [CODES[a], ...ids.map(pack)].join(":");
@@ -41,3 +56,14 @@ export const rejectButtons = (requestId: string): Keyboard => [[{ text: "❌ Ch�
 export const chatButtons = (conversationId: string): Keyboard => [[{ text: "✋ Tiếp nhận", data: data("take", conversationId) }]];
 
 export const claimButton = (orderId: string, text = "🙋 Nhận đơn") => ({ text, data: data("claim", orderId) });
+
+/** Nút dưới tin khách tiềm năng, theo trạng thái. Khách đã đóng thì không còn nút. */
+export const leadButtons = (id: string, status: LeadStatus): Keyboard =>
+  status === "NEW"
+    ? [[{ text: "🙋 Tôi liên hệ", data: data("leadTake", id) }, { text: "Bỏ qua", data: data("leadSkip", id) }]]
+    : status === "CONTACTING"
+      ? [
+          [{ text: "✅ Đã chốt", data: data("leadWon", id) }, { text: "Không chốt", data: data("leadLost", id) }],
+          [{ text: "🚫 Khách từ chối", data: data("leadRefused", id) }, { text: "↩️ Nhường người khác", data: data("leadRelease", id) }],
+        ]
+      : [];

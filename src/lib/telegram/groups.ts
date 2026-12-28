@@ -5,7 +5,7 @@ import type { TelegramEvent, TelegramGroupKind, TelegramRef } from "@/db/schema"
 import { claimButton } from "./buttons";
 import { TelegramError, editHtml, escapeHtml, getTelegram, sendHtml, type InlineButton, type Keyboard } from "./client";
 
-/** Nhóm điều hành (báo việc cho nhân viên HTX) và nhóm tài xế (đăng đơn mới). Gửi hỏng không được làm hỏng nghiệp vụ. */
+/** Nhóm điều hành (báo việc cho nhân viên HTX), nhóm tài xế (đăng đơn mới) và nhóm liên hệ khách (khách tiềm năng). Gửi hỏng không được làm hỏng nghiệp vụ. */
 
 export const TELEGRAM_EVENT_LABELS: Record<TelegramEvent, string> = {
   order_new: "Đơn mới, khách đặt chuyến tài xế đăng",
@@ -117,6 +117,13 @@ export async function postToDriverGroups(o: { id: string; code: string }, title:
   }
 }
 
+/** Báo khách tiềm năng vào các nhóm liên hệ khách. `html` đã được escape. */
+export async function postToLeadGroups(html: string, path: string, lead?: { id: string; rows: Keyboard }) {
+  const { botToken } = await getTelegram();
+  if (!botToken) return;
+  await sendToGroups(botToken, await enabledGroups("LEAD"), `${html}${openLink(path).suffix}`, withOpenLink(lead?.rows ?? [], path), path, lead && { type: "lead", id: lead.id });
+}
+
 /** Đơn không còn chờ tài xế (hoặc có tin mới thay thế): gỡ nút khỏi các tin đang mở trong nhóm tài xế. */
 export const closeDriverPosts = (orderId: string, line: string) => closeGroupMessages("order", [orderId], "closed", line);
 
@@ -141,14 +148,14 @@ export async function sendPrivate(telegramUserId: string, text: string) {
 export async function sendTestToGroup(groupId: string) {
   const [{ botToken }, group] = await Promise.all([getTelegram(), db.query.telegramGroups.findFirst({ where: eq(g.id, groupId) })]);
   if (!botToken || !group) return { ok: false as const, error: "Chưa kết nối bot hoặc nhóm không còn" };
-  return sendToGroup(botToken, group, `✅ <b>Tin thử</b>\nNhóm ${escapeHtml(group.title)} ${group.kind === "DRIVER" ? "sẽ nhận đơn mới tại đây" : "đang nhận báo từ hệ thống đặt xe"}.`, []);
+  return sendToGroup(botToken, group, `✅ <b>Tin thử</b>\nNhóm ${escapeHtml(group.title)} ${{ DRIVER: "sẽ nhận đơn mới tại đây", LEAD: "sẽ nhận khách tiềm năng tại đây", STAFF: "đang nhận báo từ hệ thống đặt xe" }[group.kind]}.`, []);
 }
 
 /** Chỉ sửa tin trong khoảng này; tin cũ hơn không còn ai xem. */
 const SYNC_WINDOW_MS = 7 * 86400_000;
 
-/** Việc đã được xử lý: gỡ nút khỏi các tin đã gửi và ghi kết quả vào cuối tin. Không ném lỗi. */
-export async function closeGroupMessages(type: TelegramRef, ids: string[], state: string, line: string) {
+/** Việc đã được xử lý: gỡ nút khỏi các tin đã gửi (hoặc thay bằng `buttons`) và ghi kết quả vào cuối tin. Không ném lỗi. */
+export async function closeGroupMessages(type: TelegramRef, ids: string[], state: string, line: string, buttons: Keyboard = []) {
   if (!ids.length) return;
   try {
     const { botToken } = await getTelegram();
@@ -159,7 +166,7 @@ export async function closeGroupMessages(type: TelegramRef, ids: string[], state
     await Promise.all(
       rows.map(async (row) => {
         try {
-          await editHtml(botToken, row.chatId, row.messageId, `${row.html}\n\n${escapeHtml(line)}`, type === "order" ? [] : withOpenLink([], row.path));
+          await editHtml(botToken, row.chatId, row.messageId, `${row.html}\n\n${escapeHtml(line)}`, type === "order" ? [] : withOpenLink(buttons, row.path));
           await db.update(m).set({ state }).where(eq(m.id, row.id));
         } catch (e) {
           console.error("[telegram] Không sửa được tin trong nhóm:", e instanceof Error ? e.message : e);

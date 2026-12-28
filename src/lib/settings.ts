@@ -115,6 +115,32 @@ export const TelegramSchema = z.object({
   lastWebhookAt: z.number().default(0),
 });
 
+/** Tìm khách tiềm năng. Có mã bí mật: KHÔNG truyền nguyên object ra client. */
+export const LeadsSchema = z.object({
+  /** Tự chạy các chiến dịch quét web theo giờ. */
+  autoScan: z.boolean().default(false),
+  /** Mỗi ngày dùng tối đa bao nhiêu USD cho việc tìm và lọc khách. */
+  dailyUsd: z.number().min(0.05, "Mức chi mỗi ngày từ 0,05 đến 5 USD").max(5, "Mức chi mỗi ngày từ 0,05 đến 5 USD").default(0.2),
+  /** Để trống: dùng chung model với AI đặt xe. */
+  model: z.string().trim().default(""),
+  /** Xoá khách chưa chốt sau bao nhiêu ngày. */
+  retentionDays: z.number().int().min(7, "Số ngày giữ khách từ 7 đến 90").max(90, "Số ngày giữ khách từ 7 đến 90").default(30),
+  /** Bài đăng nào là khách cần lọc (tiện ích Chrome, CSV, nhập tay). */
+  postFilter: z
+    .string()
+    .trim()
+    .min(20, "Mô tả khách cần lọc quá ngắn")
+    .max(2000)
+    .default(
+      "Người đang cần thuê xe 4 hoặc 7 chỗ có tài xế, đi từ TP.HCM đến tỉnh khác hoặc từ tỉnh về TP.HCM. Không lấy bài của nhà xe, tài xế rao dịch vụ, tuyển dụng, thuê xe tự lái, xe tải chở hàng hoặc xe ghép.",
+    ),
+  /** Băm mã kết nối của tiện ích Chrome (mã gốc chỉ hiện một lần). */
+  extTokenHash: z.string().default(""),
+  extTokenAt: z.number().default(0),
+  /** Khoá băm danh sách từ chối. Tạo một lần, mất là danh sách từ chối hết tác dụng. */
+  blockSalt: z.string().default(""),
+});
+
 const SETTINGS = {
   company: CompanySchema,
   bank: BankSchema,
@@ -123,6 +149,7 @@ const SETTINGS = {
   sepay: SepaySchema,
   ai: AiSchema,
   telegram: TelegramSchema,
+  leads: LeadsSchema,
 } as const;
 
 type SettingKey = keyof typeof SETTINGS;
@@ -134,6 +161,7 @@ export type BookingRules = SettingValue<"booking_rules">;
 export type ZaloSettings = SettingValue<"zalo">;
 export type SepaySettings = SettingValue<"sepay">;
 export type TelegramSettings = SettingValue<"telegram">;
+export type LeadsSettings = SettingValue<"leads">;
 export type AiSettings = SettingValue<"ai">;
 
 export async function getSetting<K extends SettingKey>(key: K): Promise<SettingValue<K>> {

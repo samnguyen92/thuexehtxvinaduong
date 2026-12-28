@@ -120,8 +120,12 @@ thanh toán với tài xế đó; khách huỷ hoặc quá hạn thanh toán th�
 ## Tác vụ định kỳ
 
 Gọi `GET /api/cron/tick?key=<CRON_SECRET>` mỗi 5 phút (cron-job.org) để huỷ đơn quá hạn thanh toán
-và đơn quá giờ đón chưa có tài xế, gửi tin Zalo nhắc tăng giá / nhắc chuyến. Không có cron thì việc huỷ vẫn chạy mỗi khi có người mở
+và đơn quá giờ đón chưa có tài xế, gửi tin Zalo nhắc tăng giá / nhắc chuyến, chạy chiến dịch tìm khách tới giờ. Không có cron thì việc huỷ vẫn chạy mỗi khi có người mở
 trang đơn / tài xế / admin, nhưng tin nhắc Zalo chỉ gửi khi cron chạy.
+
+## Tìm khách
+
+Xem [docs/huong-dan-tim-khach.md](docs/huong-dan-tim-khach.md). Mã ở `src/lib/leads`, tiện ích Chrome ở `extension/`.
 
 ## Ghi chú
 

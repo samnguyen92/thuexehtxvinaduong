@@ -25,8 +25,14 @@ export type ToolSpec = {
   function: { name: string; description: string; parameters: Record<string, unknown> };
 };
 
+/** Tìm kiếm web do OpenRouter chạy, model chỉ đưa ra câu tìm. Có phí theo lượt tìm, đã gộp trong costUsd. */
+export type WebSearch = { maxUses: number; maxResults: number; excludedDomains: string[] };
+
 export type ChatTurn = {
   message: { content: string | null; tool_calls?: ToolCall[] };
+  /** Các trang tìm kiếm web đã trả về. */
+  sources: { url: string; title: string; content: string }[];
+  searches: number;
   tokensIn: number;
   tokensOut: number;
   costUsd: number;
@@ -35,7 +41,7 @@ export type ChatTurn = {
 /** Một lượt gọi model (có thể trả về yêu cầu gọi công cụ thay vì câu trả lời). */
 export async function chatTurn(
   apiKey: string,
-  opts: { model: string; messages: AiMessage[]; tools?: ToolSpec[]; maxTokens?: number; temperature?: number },
+  opts: { model: string; messages: AiMessage[]; tools?: ToolSpec[]; webSearch?: WebSearch; maxTokens?: number; temperature?: number; timeoutMs?: number },
 ): Promise<ChatTurn> {
   const res = await fetch(`${BASE}/chat/completions`, {
     method: "POST",
@@ -50,18 +56,42 @@ export async function chatTurn(
       model: opts.model,
       messages: opts.messages,
       ...(opts.tools?.length ? { tools: opts.tools, tool_choice: "auto" } : {}),
+      ...(opts.webSearch
+        ? {
+            tools: [
+              {
+                type: "openrouter:web_search",
+                parameters: {
+                  engine: "exa", // có phí cố định mỗi lượt và lọc được tên miền
+                  max_uses: opts.webSearch.maxUses,
+                  max_results: opts.webSearch.maxResults,
+                  max_total_results: opts.webSearch.maxUses * opts.webSearch.maxResults,
+                  max_characters: 1500,
+                  excluded_domains: opts.webSearch.excludedDomains,
+                },
+              },
+            ],
+            max_tool_calls: opts.webSearch.maxUses,
+          }
+        : {}),
       max_tokens: opts.maxTokens ?? 800,
       temperature: opts.temperature ?? 0.3,
       usage: { include: true },
     }),
-    signal: AbortSignal.timeout(45_000),
+    signal: AbortSignal.timeout(opts.timeoutMs ?? 45_000),
     cache: "no-store",
   });
   const text = await res.text();
   let json: {
     error?: { message?: string };
-    choices?: { message: { content: string | null; tool_calls?: ToolCall[] } }[];
-    usage?: { prompt_tokens: number; completion_tokens: number; cost?: number };
+    choices?: {
+      message: {
+        content: string | null;
+        tool_calls?: ToolCall[];
+        annotations?: { type: string; url_citation?: { url?: string; title?: string; content?: string } }[];
+      };
+    }[];
+    usage?: { prompt_tokens: number; completion_tokens: number; cost?: number; server_tool_use_details?: { web_search_requests?: number } };
   };
   try {
     json = JSON.parse(text);
@@ -77,6 +107,8 @@ export async function chatTurn(
   if (!message) throw new OpenRouterError("Model không trả về nội dung");
   return {
     message: { content: message.content ?? null, tool_calls: message.tool_calls?.length ? message.tool_calls : undefined },
+    sources: (message.annotations ?? []).flatMap(({ url_citation: c }) => (c?.url ? [{ url: c.url, title: c.title ?? "", content: c.content ?? "" }] : [])),
+    searches: json.usage?.server_tool_use_details?.web_search_requests ?? 0,
     tokensIn: json.usage?.prompt_tokens ?? 0,
     tokensOut: json.usage?.completion_tokens ?? 0,
     costUsd: json.usage?.cost ?? 0,

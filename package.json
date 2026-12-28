@@ -13,7 +13,8 @@
     "db:seed": "tsx scripts/seed.ts",
     "db:guides": "tsx scripts/guides.ts",
     "db:setup": "npm run db:migrate && npm run db:seed",
-    "db:studio": "drizzle-kit studio"
+    "db:studio": "drizzle-kit studio",
+    "ext:zip": "rm -f public/tien-ich/gui-cho-bot.zip && zip -qrX public/tien-ich/gui-cho-bot.zip extension -x '*.DS_Store'"
   },
   "engines": {
     "node": ">=22"

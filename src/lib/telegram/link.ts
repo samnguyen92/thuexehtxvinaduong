@@ -6,7 +6,7 @@ import { db, schema } from "@/db";
 const c = schema.telegramLinkCodes;
 // Bỏ các ký tự dễ nhầm: 0/O, 1/I/L.
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
-const TTL_MS = { GROUP: 30 * 60_000, DRIVER_GROUP: 30 * 60_000, ADMIN: 15 * 60_000 };
+const TTL_MS = { GROUP: 30 * 60_000, DRIVER_GROUP: 30 * 60_000, LEAD_GROUP: 30 * 60_000, ADMIN: 15 * 60_000 };
 type CodeKind = keyof typeof TTL_MS;
 
 /** Tiền tố trong đường dẫn t.me/<bot>?start=ad_<mã>. */

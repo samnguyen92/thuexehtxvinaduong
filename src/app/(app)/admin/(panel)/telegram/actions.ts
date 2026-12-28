@@ -73,6 +73,12 @@ export async function newDriverGroupCode(): Promise<ActionResult> {
   return done("Đã tạo mã liên kết nhóm tài xế");
 }
 
+export async function newLeadGroupCode(): Promise<ActionResult> {
+  await requireAdmin();
+  await createTelegramCode("LEAD_GROUP");
+  return done("Đã tạo mã liên kết nhóm liên hệ khách");
+}
+
 export async function newMyLink(): Promise<ActionResult> {
   const admin = await requireAdmin();
   await createTelegramCode("ADMIN", admin.id);

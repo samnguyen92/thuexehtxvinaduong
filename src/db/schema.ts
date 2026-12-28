@@ -6,6 +6,7 @@ import {
   index,
   integer,
   jsonb,
+  numeric,
   pgEnum,
   pgTable,
   text,
@@ -74,9 +75,17 @@ export type ChatRole = "user" | "bot" | "staff" | "system";
 export type DocumentSource = "file" | "url" | "text";
 export type ZaloTarget = "ORDER" | "DRIVER" | "ADMIN";
 export type TelegramEvent = "order_new" | "order_progress" | "no_driver" | "driver_request" | "chat" | "payment";
-export type TelegramRef = "request" | "chat" | "order";
-/** STAFF: nhóm điều hành của nhân viên HTX · DRIVER: nhóm tài xế nhận đơn mới. */
-export type TelegramGroupKind = "STAFF" | "DRIVER";
+export type TelegramRef = "request" | "chat" | "order" | "lead";
+/** STAFF: nhóm điều hành của nhân viên HTX · DRIVER: nhóm tài xế nhận đơn mới · LEAD: nhóm liên hệ khách tiềm năng. */
+export type TelegramGroupKind = "STAFF" | "DRIVER" | "LEAD";
+/** WEB: AI quét web · FACEBOOK: tiện ích Chrome · CHAT: khách để lại số ở khung chat website. */
+export type LeadSource = "WEB" | "FACEBOOK" | "CSV" | "MANUAL" | "CHAT";
+/** TRIP: người đang cần đi một chuyến · BUSINESS: nơi có thể thuê xe thường xuyên (công ty, khách sạn...). */
+export type LeadKind = "TRIP" | "BUSINESS";
+/** HOT: khớp · WARM: khớp một phần · DROP: không khớp. */
+export type LeadTier = "HOT" | "WARM" | "DROP";
+/** REFUSED: khách không muốn được liên hệ, mọi lần gặp lại đều bỏ qua. */
+export type LeadStatus = "NEW" | "CONTACTING" | "WON" | "LOST" | "REFUSED";
 export type RefundAccount = { bankBin: string; bankName: string; accountNumber: string; accountName: string };
 
 // ---------- Quản trị ----------
@@ -527,7 +536,7 @@ export const zaloMessages = pgTable(
 /** Mã dùng một lần: GROUP để liên kết nhóm điều hành, DRIVER_GROUP: nhóm tài xế, ADMIN để gắn Telegram với tài khoản quản trị (targetId). */
 export const telegramLinkCodes = pgTable("telegram_link_codes", {
   code: text().primaryKey(),
-  kind: text().$type<"GROUP" | "DRIVER_GROUP" | "ADMIN">().notNull(),
+  kind: text().$type<"GROUP" | "DRIVER_GROUP" | "LEAD_GROUP" | "ADMIN">().notNull(),
   targetId: uuid(),
   expiresAt: timestamp({ withTimezone: true }).notNull(),
   createdAt: createdAt(),
@@ -563,7 +572,7 @@ export const telegramMessages = pgTable(
       .references(() => telegramGroups.id, { onDelete: "cascade" }),
     chatId: text().notNull(),
     messageId: integer().notNull(),
-    /** Việc của tin: yêu cầu nhận đơn (driver_requests), hội thoại (chat_conversations) hoặc đơn (orders). */
+    /** Việc của tin: yêu cầu nhận đơn (driver_requests), hội thoại (chat_conversations), đơn (orders) hoặc khách tiềm năng (leads). */
     refType: text().$type<TelegramRef>().notNull(),
     refId: uuid().notNull(),
     html: text().notNull(),
@@ -574,6 +583,98 @@ export const telegramMessages = pgTable(
   },
   (t) => [index("telegram_messages_ref").on(t.refType, t.refId)],
 );
+
+// ---------- Tìm khách ----------
+
+/** Chiến dịch quét web: AI tìm nơi có thể cần thuê xe theo mô tả, chạy mỗi ngày một lần. */
+export const leadCampaigns = pgTable("lead_campaigns", {
+  id: id(),
+  name: text().notNull(),
+  /** Ai là khách cần tìm, ai thì bỏ qua. */
+  description: text().notNull(),
+  keywords: text().notNull().default(""),
+  area: text().notNull().default(""),
+  enabled: boolean().notNull().default(true),
+  /** Giờ chạy trong ngày, theo giờ Việt Nam (0–23). */
+  runHour: integer().notNull().default(8),
+  maxPerRun: integer().notNull().default(10),
+  lastRunAt: timestamp({ withTimezone: true }),
+  lastError: text(),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const leads = pgTable(
+  "leads",
+  {
+    id: id(),
+    campaignId: uuid().references(() => leadCampaigns.id, { onDelete: "set null" }),
+    conversationId: uuid().references(() => chatConversations.id, { onDelete: "set null" }),
+    source: text().$type<LeadSource>().notNull(),
+    kind: text().$type<LeadKind>().notNull(),
+    tier: text().$type<LeadTier>().notNull(),
+    /** Một câu AI giải thích vì sao xếp loại như vậy. */
+    reason: text().notNull().default(""),
+    status: text().$type<LeadStatus>().notNull().default("NEW"),
+    name: text().notNull().default(""),
+    phone: text(),
+    email: text(),
+    /** Trang có thông tin này: bài đăng, trang web của nơi cần thuê xe. */
+    sourceUrl: text(),
+    /** Tên nhóm hoặc trang nguồn, để người liên hệ biết khách từ đâu. */
+    sourceName: text().notNull().default(""),
+    content: text().notNull().default(""),
+    /** Điểm đi, điểm đến như khách viết; mã vùng để tra bảng giá (null: ngoài bảng giá). */
+    fromText: text().notNull().default(""),
+    toText: text().notNull().default(""),
+    fromZone: text(),
+    toZone: text(),
+    /** Ngày đi dạng YYYY-MM-DD. */
+    travelDate: text(),
+    passengers: integer(),
+    vehicleType: vehicleType(),
+    /** Người đang phụ trách: tài khoản quản trị, hoặc chỉ có tên khi bấm nút trong nhóm Telegram. */
+    assigneeId: uuid().references(() => users.id, { onDelete: "set null" }),
+    assigneeName: text(),
+    assigneeTelegramId: text(),
+    note: text().notNull().default(""),
+    /** Chống trùng: xem dedupeKey() trong lib/leads. */
+    dedupeKey: text().notNull().unique(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("leads_status").on(t.status, t.tier, t.createdAt), index("leads_phone").on(t.phone)],
+);
+
+/** Người đã từ chối: chỉ lưu bản băm của số điện thoại, email, trang web để không liên hệ lại, kể cả khi đã xoá dữ liệu khách. */
+export const leadBlocks = pgTable("lead_blocks", {
+  hash: text().primaryKey(),
+  /** Khách tương ứng, để gỡ chặn khi bấm nhầm. Không khoá ngoại vì khách có thể đã bị xoá. */
+  leadId: uuid(),
+  createdAt: createdAt(),
+});
+
+/** Mỗi lần gọi AI để tìm hoặc lọc khách: theo dõi chi phí và chặn khi vượt mức trong ngày. */
+export const leadRuns = pgTable(
+  "lead_runs",
+  {
+    id: id(),
+    kind: text().$type<"SCAN" | "FILTER">().notNull(),
+    campaignId: uuid().references(() => leadCampaigns.id, { onDelete: "set null" }),
+    found: integer().notNull().default(0),
+    added: integer().notNull().default(0),
+    searches: integer().notNull().default(0),
+    costUsd: numeric().notNull().default("0"),
+    error: text(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("lead_runs_created").on(t.createdAt)],
+);
+
+export const leadsRelations = relations(leads, ({ one }) => ({
+  campaign: one(leadCampaigns, { fields: [leads.campaignId], references: [leadCampaigns.id] }),
+  assignee: one(users, { fields: [leads.assigneeId], references: [users.id] }),
+}));
 
 // ---------- Chatbot trên website ----------
 
