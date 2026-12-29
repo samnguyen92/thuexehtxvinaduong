@@ -1,9 +1,8 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, Check, Phone } from "lucide-react";
+import { ArrowRight, BadgeCheck, CalendarClock, CarFront, CircleX, Luggage, Phone, Repeat, Tag, Users, Wallet } from "lucide-react";
 import { ArticleSection } from "@/components/site/article-list";
 import { listArticles } from "@/lib/articles";
-import { BookRouteLink } from "@/components/site/book-route-link";
 import { FaqList, faqJsonLd } from "@/components/site/faq-list";
 import { JsonLd } from "@/components/site/json-ld";
 import { HeroBackdrop } from "@/components/site/hero-backdrop";
@@ -17,11 +16,11 @@ import { dict, isLocale, lp, zoneName } from "@/i18n";
 import { VEHICLE_TYPES, formatVnd } from "@/lib/labels";
 import { telHref } from "@/lib/phone";
 import { maxDiscountOf, returnOfferOf } from "@/lib/pricing";
-import { listRoutePages, routePath } from "@/lib/routes";
+import { listRoutePages } from "@/lib/routes";
 import { listPublicReviews, publicRating } from "@/lib/reviews";
 import { getSetting } from "@/lib/settings";
 import { getBookingData } from "@/lib/site";
-import { CAR_PHOTOS, HERO_PHOTO } from "@/lib/site-photos";
+import { CAR_PHOTOS, HERO_PHOTO, artOf } from "@/lib/site-photos";
 import { VEHICLE_PAGES } from "@/lib/vehicle-pages";
 import { BookingForm } from "./booking-form";
 
@@ -34,6 +33,9 @@ export async function generateMetadata({ params }: PageProps<"/[lang]">) {
   const { lang } = await params;
   return { alternates: { canonical: lang === "en" ? "/en" : "/", languages: { vi: "/", en: "/en" } } };
 }
+
+/** Câu hỏi hiện ở trang chủ. Các câu khác đã có hình và icon nói thay, hoặc nằm ở trang tuyến. */
+const FAQ_ICONS = { deposit: Wallet, cancel: CircleX, roundtrip: Repeat, lead: CalendarClock };
 
 const SECTION = "mx-auto max-w-6xl px-4";
 const H2 = "font-heading text-2xl font-bold text-balance sm:text-3xl";
@@ -57,25 +59,19 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
   const deposit = rules.depositRequired;
   const maxDiscount = maxDiscountOf(rules);
   const returnOffer = returnOfferOf(rules);
-  const promises = h.promises(deposit, returnOffer?.discountPercent);
+  const perks = [
+    { icon: CarFront, text: h.perks.whole },
+    { icon: Tag, text: h.perks.allIn },
+    { icon: BadgeCheck, text: h.perks.badge },
+    ...(returnOffer?.discountPercent ? [{ icon: Repeat, text: h.perkReturn(returnOffer.discountPercent) }] : []),
+  ];
 
   // Bảng giá: các tuyến đi từ vùng đầu tiên (TP.HCM).
   const hub = zones[0];
-  const pages = listRoutePages({ zones, routes });
-  const table = zones
-    .filter((z) => z.id !== hub?.id)
-    .map((z) => ({
-      zone: z,
-      page: pages.find((r) => r.origin.id === hub?.id && r.destination.id === z.id),
-      prices: VEHICLE_TYPES.map(
-        (v) => routes.find((r) => r.originZoneId === hub?.id && r.destinationZoneId === z.id && r.vehicleType === v)?.basePrice,
-      ),
-    }))
-    .filter((row) => row.prices.some(Boolean));
-  const places = table.filter((row) => row.page);
-  const lowest = (i: number) => Math.min(...table.flatMap((row) => row.prices[i] ?? []));
+  const places = listRoutePages({ zones, routes }).filter((r) => r.origin.id === hub?.id);
+  const lowest = (v: string) => Math.min(...places.flatMap((r) => r.prices.filter((x) => x.vehicleType === v).map((x) => x.price)));
 
-  const faq = h.faq({ deposit, feePercent: rules.feePercent, freeCancelHours: rules.freeCancelHours, minLeadHours: rules.minLeadHours, returnOffer });
+  const faq = h.faq({ deposit, feePercent: rules.feePercent, freeCancelHours: rules.freeCancelHours, minLeadHours: rules.minLeadHours, returnOffer }).filter((f) => f.id in FAQ_ICONS);
 
   const site = process.env.APP_URL ?? "";
   return (
@@ -112,8 +108,16 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
             <h1 className="mt-3 font-heading text-[2rem] leading-[1.1] font-bold text-balance sm:text-5xl lg:text-[3.4rem]">
               {h.title} <span className="block text-primary brightness-125">{h.titleAccent}</span>
             </h1>
-            <p className="mt-3 text-sm text-white/85 sm:hidden">{h.mobileTagline}</p>
-            <p className="mt-5 hidden max-w-xl text-lg text-white/85 sm:block">{h.intro}</p>
+            <ul className={`mt-5 grid gap-2 sm:mt-8 sm:max-w-xl sm:gap-4 ${perks.length > 3 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"}`}>
+              {perks.map(({ icon: Icon, text }) => (
+                <li key={text} className="flex flex-col items-center gap-2 text-center text-xs leading-snug font-medium sm:items-start sm:text-left sm:text-base">
+                  <span className="grid size-11 place-items-center rounded-xl bg-primary sm:size-14">
+                    <Icon className="size-6 sm:size-7" />
+                  </span>
+                  {text}
+                </li>
+              ))}
+            </ul>
           </div>
           <div id="dat-xe" className="scroll-mt-20 rounded-2xl bg-background p-4 text-foreground shadow-2xl sm:p-6">
             <h2 className="mb-4 font-heading text-xl font-semibold">{h.bookTitle}</h2>
@@ -133,32 +137,23 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
             )}
           </div>
         </div>
-        <div className="border-t border-white/10 bg-brand-black">
-          <ul className={`${SECTION} grid gap-x-8 gap-y-3 py-6 text-sm text-white/85 sm:grid-cols-2 ${promises.length > 3 ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
-            {promises.map((p) => (
-              <li key={p} className="flex gap-2.5">
-                <Check className="mt-0.5 size-4 shrink-0 text-primary" /> {p}
-              </li>
-            ))}
-          </ul>
-        </div>
       </section>
 
-      {places.length > 0 && hub && (
-        <section className={`${SECTION} pt-14 sm:pt-20`}>
-          <div className="flex flex-wrap items-end justify-between gap-3">
+      {places.length > 0 && (
+        <section id="bang-gia" className={`${SECTION} scroll-mt-16 pt-12 sm:pt-20`}>
+          <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
             <div>
-              <h2 className={H2}>{h.placesTitle}</h2>
-              <p className="mt-2 text-muted-foreground">{h.placesIntro(zoneName(hub, lang))}</p>
+              <h2 className={H2}>{h.priceTitle(zoneName(hub, lang))}</h2>
+              <p className="mt-2 text-muted-foreground">{h.priceIntro}</p>
             </div>
             <Link href={lp(lang, "/thue-xe")} className="flex items-center gap-1 py-1 font-medium text-primary">
               {t.routes.seeAll} <ArrowRight className="size-4" />
             </Link>
           </div>
-          <ul className="mt-8 grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3">
-            {places.map((row) => row.page && (
-              <li key={row.zone.id}>
-                <PlaceCard route={row.page} lang={lang} />
+          <ul className="mt-6 grid grid-cols-2 gap-3 sm:mt-8 sm:gap-5 lg:grid-cols-3">
+            {places.map((route) => (
+              <li key={route.slug}>
+                <PlaceCard route={route} lang={lang} />
               </li>
             ))}
           </ul>
@@ -166,63 +161,6 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
       )}
 
       <TrustGrid company={company} lang={lang} />
-
-      {table.length > 0 && hub && (
-        <section id="bang-gia" className={`${SECTION} scroll-mt-16 pt-12 sm:pt-16`}>
-          <h2 className={H2}>{h.priceTitle(zoneName(hub, lang))}</h2>
-          <p className="mt-2 text-muted-foreground">{h.priceIntro}</p>
-          <div className="mt-6 overflow-x-auto rounded-xl border bg-background">
-            <table className="w-full text-sm sm:text-base">
-              <thead className="bg-muted/60 text-left text-sm">
-                <tr>
-                  <th className="px-3 py-3 font-medium sm:px-4">{h.destination}</th>
-                  {VEHICLE_TYPES.map((v) => (
-                    <th key={v} className="px-2 py-3 text-right font-medium sm:px-4">
-                      {t.common.vehicle[v]}
-                    </th>
-                  ))}
-                  <th className="hidden sm:table-cell">
-                    <span className="sr-only">{h.bookRoute}</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {table.map((row) => (
-                  <tr key={row.zone.id} className="border-t">
-                    <td className="px-3 py-3 font-medium sm:px-4">
-                      {row.page ? (
-                        <Link href={lp(lang, routePath(row.page))} className="underline decoration-primary/40 underline-offset-4 hover:text-primary">
-                          {zoneName(row.zone, lang)}
-                        </Link>
-                      ) : (
-                        zoneName(row.zone, lang)
-                      )}
-                      <span className="mt-1.5 block sm:hidden">
-                        <BookRouteLink origin={hub.id} destination={row.zone.id} label={h.bookRouteTo(zoneName(row.zone, lang))}>
-                          {h.bookRoute}
-                        </BookRouteLink>
-                      </span>
-                    </td>
-                    {row.prices.map((p, i) => (
-                      <td key={i} className="px-2 py-3 text-right font-semibold whitespace-nowrap tabular-nums sm:px-4">
-                        {p ? formatVnd(p) : "—"}
-                      </td>
-                    ))}
-                    <td className="hidden px-4 py-3 text-right sm:table-cell">
-                      <BookRouteLink origin={hub.id} destination={row.zone.id} label={h.bookRouteTo(zoneName(row.zone, lang))}>
-                        {h.bookRoute}
-                      </BookRouteLink>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <Link href={lp(lang, "/thue-xe")} className="mt-4 inline-flex items-center gap-1 py-2 font-medium text-primary">
-            {t.routes.seeAll} <ArrowRight className="size-4" />
-          </Link>
-        </section>
-      )}
 
       {trips.length > 0 && (
         <section className={`${SECTION} pt-12 sm:pt-16`}>
@@ -247,35 +185,42 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
 
       <section className={`${SECTION} pt-12 sm:pt-16`}>
         <h2 className={H2}>{h.fleetTitle}</h2>
-        <ul className="mt-6 grid gap-4 sm:grid-cols-2">
-          {VEHICLE_TYPES.map((v, i) => {
-            const car = h.fleet[v as keyof typeof h.fleet];
+        <ul className="mt-6 grid grid-cols-2 gap-3 sm:gap-5">
+          {VEHICLE_TYPES.map((v) => {
+            const [people, bags] = h.fleetFacts[v as keyof typeof h.fleetFacts];
             const vehiclePage = VEHICLE_PAGES.find((x) => x.vehicleType === v);
+            const price = lowest(v);
             return (
               <li key={v} className="overflow-hidden rounded-2xl border bg-background shadow-sm">
-                <div className="relative aspect-[16/10]">
-                  <Image src={CAR_PHOTOS[v]} alt="" fill sizes="(min-width: 1152px) 552px, (min-width: 640px) 50vw, 100vw" className="object-cover" />
-                  <span className="absolute right-3 bottom-3 rounded-full bg-black/60 px-2.5 py-1 text-xs text-white">{h.illustration}</span>
+                <div className="relative aspect-[4/3] sm:aspect-[16/10]">
+                  <Image src={CAR_PHOTOS[v]} alt="" fill sizes="(min-width: 1152px) 552px, 50vw" className="object-cover" />
+                  <span className="absolute right-2 bottom-2 rounded-full bg-black/60 px-2 py-0.5 text-[0.7rem] text-white sm:right-3 sm:bottom-3 sm:text-xs">{h.illustration}</span>
                 </div>
-                <div className="p-5 sm:p-6">
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-                    <h3 className="font-heading text-xl font-semibold">
+                <div className="p-3 sm:p-6">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                    <h3 className="font-heading leading-snug font-semibold sm:text-xl">
                       {vehiclePage ? (
                         <Link href={lp(lang, vehiclePage.path)} className="hover:text-primary">
                           {t.vehiclePage.title(vehiclePage.seats)}
                         </Link>
                       ) : (
-                        car.title
+                        h.fleet[v as keyof typeof h.fleet].title
                       )}
                     </h3>
-                    {Number.isFinite(lowest(i)) && (
+                    {Number.isFinite(price) && (
                       <p className="text-sm">
-                        {h.from} <b className="font-heading text-lg text-primary tabular-nums">{formatVnd(lowest(i))}</b>
+                        {h.from} <b className="font-heading text-base text-primary tabular-nums sm:text-lg">{formatVnd(price)}</b>
                       </p>
                     )}
                   </div>
-                  <p className="mt-1 text-sm font-medium">{car.fit}</p>
-                  <p className="mt-1.5 text-sm text-muted-foreground">{car.text}</p>
+                  <ul className="mt-3 grid gap-2 text-sm font-medium sm:flex sm:gap-6 sm:text-base">
+                    <li className="flex items-center gap-2">
+                      <Users className="size-5 shrink-0 text-primary" /> {people}
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <Luggage className="size-5 shrink-0 text-primary" /> {bags}
+                    </li>
+                  </ul>
                 </div>
               </li>
             );
@@ -283,15 +228,19 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
         </ul>
       </section>
 
-      <section className="mt-14 bg-brand-black py-14 text-white sm:mt-20 sm:py-20">
+      <section className="mt-14 bg-brand-black py-12 text-white sm:mt-20 sm:py-20">
         <div className={SECTION}>
           <h2 className={H2}>{h.stepsTitle}</h2>
-          <ol className="mt-8 grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
-            {h.steps(deposit, maxDiscount > 0).map((s, i) => (
-              <li key={s.title}>
-                <span className="font-heading text-5xl font-bold text-primary">{i + 1}</span>
-                <h3 className="mt-3 font-heading text-lg font-semibold">{s.title}</h3>
-                <p className="mt-1.5 text-sm leading-relaxed text-white/70">{s.text}</p>
+          <ol className="mt-6 grid grid-cols-2 gap-x-3 gap-y-6 sm:mt-8 sm:gap-x-8 lg:grid-cols-4">
+            {h.steps(deposit).map((s, i, all) => (
+              <li key={s.art} className="relative">
+                <Image src={artOf(s.art)} alt="" width={240} height={180} className="aspect-[4/3] w-full rounded-2xl" />
+                <h3 className="mt-3 flex gap-2.5 font-heading text-sm leading-snug font-semibold sm:text-lg">
+                  <span className="grid size-6 shrink-0 place-items-center rounded-full bg-primary text-sm sm:size-7">{i + 1}</span>
+                  {s.title}
+                </h3>
+                {/* Mũi tên nối sang bước sau, chỉ khi bốn bước nằm một hàng. */}
+                {i < all.length - 1 && <ArrowRight className="absolute top-[4.5rem] -right-[1.65rem] hidden size-5 text-primary lg:block" />}
               </li>
             ))}
           </ol>
@@ -304,7 +253,7 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
 
       <section id="hoi-dap" className="mx-auto max-w-3xl scroll-mt-16 px-4 py-12 sm:py-16">
         <h2 className={H2}>{h.faqTitle}</h2>
-        <FaqList items={faq} />
+        <FaqList items={faq} icons={FAQ_ICONS} />
       </section>
 
       <section className="relative isolate overflow-hidden bg-brand-black text-white">

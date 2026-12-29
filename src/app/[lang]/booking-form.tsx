@@ -1,11 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { useActionState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowUpDown, Clock, Loader2, Minus, Plus, TriangleAlert, Users } from "lucide-react";
-import { PICK_ROUTE_EVENT, type PickRoute } from "@/components/site/book-route-link";
 import { DateTimePicker } from "@/components/date-time-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -59,7 +58,7 @@ export function BookingForm({
   /** Để mời gọi khi khách cần khứ hồi. Trống thì dẫn sang trang liên hệ. */
   hotline: string;
   /** Tuyến điền sẵn (trang tuyến). */
-  initial?: PickRoute;
+  initial?: { origin: string; destination: string };
   initialVehicle?: VehicleType;
 }) {
   const [state, action] = useActionState(bookTrip, undefined);
@@ -79,20 +78,6 @@ export function BookingForm({
   const [wantReturn, setWantReturn] = useState(false);
   const [returnTime, setReturnTime] = useState("");
   const [returnError, setReturnError] = useState("");
-
-  // Bấm "Đặt xe" ở bảng giá: điền sẵn tuyến đó.
-  useEffect(() => {
-    const onPick = (e: Event) => {
-      const { origin, destination } = (e as CustomEvent<PickRoute>).detail;
-      setOrigin(origin);
-      setDestination(destination);
-      setOffer(null);
-      setOfferText(null);
-      setStep(1);
-    };
-    window.addEventListener(PICK_ROUTE_EVENT, onPick);
-    return () => window.removeEventListener(PICK_ROUTE_EVENT, onPick);
-  }, []);
 
   const destinations = useMemo(() => {
     const ids = new Set(routes.filter((r) => r.originZoneId === origin).map((r) => r.destinationZoneId));

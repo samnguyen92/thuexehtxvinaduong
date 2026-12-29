@@ -72,8 +72,9 @@ export const vi = {
     kicker: "THUÊ XE DU LỊCH, ĐÓN TẬN NHÀ",
     title: "Thuê xe 4 chỗ, 7 chỗ có tài xế",
     titleAccent: "từ TP.HCM đi các tỉnh",
-    mobileTagline: "Bao trọn xe, không ghép khách, giá trọn gói. Xe có phù hiệu, có hợp đồng.",
-    intro: "Bao trọn xe cho gia đình, nhóm bạn đi chơi, về quê, công tác. Không ghép khách, giá trọn gói. Xe có phù hiệu, hợp đồng rõ ràng, tài xế nhiều năm chạy đường dài.",
+    /** 3 ý chính dưới tiêu đề, có icon. */
+    perks: { whole: "Xe riêng, không ghép", allIn: "Giá trọn gói", badge: "Xe có phù hiệu" },
+    perkReturn: (percent: number) => `Khứ hồi, chiều về giảm ${percent}%`,
     promises: (deposit: boolean, returnPercent = 0) => [
       "Xe có phù hiệu xe hợp đồng, có hợp đồng vận chuyển cho từng chuyến",
       "Giá trọn gói đã gồm xăng, cầu đường, tài xế",
@@ -82,20 +83,19 @@ export const vi = {
     ],
     bookTitle: "Đặt xe, xem giá ngay",
     noRoutes: "Hiện chưa mở tuyến nào. Vui lòng gọi hotline để đặt xe.",
-    trustKicker: "VÌ SAO CHỌN HTX VINADUONG",
     trustTitle: "Đi xe hợp pháp, biết rõ ai chở mình",
     trust: {
       badge: {
         title: "Xe có phù hiệu",
-        text: "Xe chạy hợp đồng phải có phù hiệu do cơ quan quản lý cấp. Biển số và số phù hiệu ghi trong hợp đồng để bạn đối chiếu khi lên xe.",
+        text: "Phù hiệu dán trên kính, số ghi trong hợp đồng.",
       },
       papers: {
         title: "HTX giấy tờ rõ ràng",
-        text: "Hợp tác xã là bên ký hợp đồng và chịu trách nhiệm với bạn, không phải giao kèo miệng với xe ngoài.",
+        text: "HTX ký hợp đồng và chịu trách nhiệm với bạn.",
       },
       experience: {
         title: (years: number) => (years > 0 ? `${years} năm kinh nghiệm` : "Nhiều năm kinh nghiệm"),
-        text: "Tài xế thuộc hợp tác xã, quen đường dài và các tuyến từ TP.HCM đi miền Tây, miền Đông, Đà Lạt.",
+        text: "Quen đường miền Tây, miền Đông, Đà Lạt.",
       },
     },
     taxCode: "Mã số thuế",
@@ -104,29 +104,31 @@ export const vi = {
     tripsIntro: "Tài xế HTX đã lên lịch. Hợp giờ thì đặt là giữ chỗ ngay.",
     seeAll: "Xem tất cả",
     stepsTitle: "Đặt xe trong 4 bước",
-    steps: (deposit: boolean, bargain: boolean) => [
-      { title: "Chọn tuyến, xem giá", text: `Chọn điểm đi, điểm đến, giờ đón. Giá trọn gói hiện ngay${bargain ? ", muốn rẻ hơn thì tự đề xuất" : ""}.` },
-      { title: "Tài xế HTX nhận đơn", text: "Tài xế rảnh giờ đó nhận chuyến. Bạn thấy tên tài xế, biển số và dòng xe." },
-      deposit
-        ? { title: "Cọc hoặc trả trước", text: "Quét VietQR để cọc hoặc thanh toán toàn bộ vào tài khoản HTX." }
-        : { title: "Nhận hợp đồng", text: "Chuyến chốt ngay, không cần cọc. Có hợp đồng điện tử và số điện thoại tài xế." },
-      deposit
-        ? { title: "Nhận hợp đồng, lên xe", text: "Có hợp đồng điện tử và số điện thoại tài xế ngay sau khi cọc." }
-        : { title: "Đi xong mới trả tiền", text: "Trả trực tiếp cho tài xế khi kết thúc chuyến, đúng giá đã chốt." },
+    /** art: tên hình trong public/hinh/minh-hoa. */
+    steps: (deposit: boolean) => [
+      { art: "chon-tuyen", title: "Chọn tuyến, xem giá" },
+      { art: "tai-xe", title: "Tài xế nhận đơn" },
+      ...(deposit
+        ? [
+            { art: "quet-qr", title: "Quét QR đặt cọc" },
+            { art: "len-xe", title: "Nhận hợp đồng, lên xe" },
+          ]
+        : [
+            { art: "hop-dong", title: "Nhận hợp đồng" },
+            { art: "tra-tien", title: "Đi xong mới trả tiền" },
+          ]),
     ],
     illustration: "Ảnh minh hoạ",
-    placesTitle: "Bạn muốn đi đâu?",
-    placesIntro: (hub: string) => `Xe riêng đón tận nơi từ ${hub}, giá trọn gói cho cả xe.`,
     priceTitle: (hub: string) => `Bảng giá từ ${hub}`,
-    priceIntro: "Giá trọn gói một chiều cho cả xe, cùng giá cho chiều ngược lại. Đã gồm xăng, cầu đường, tài xế.",
-    destination: "Điểm đến",
-    bookRoute: "Đặt xe",
-    bookRouteTo: (zone: string) => `Đặt xe đi ${zone}`,
+    priceIntro: "Giá một chiều cho cả xe, đã gồm xăng, cầu đường, tài xế.",
+    seats: { "4_SEAT": "4 chỗ", "7_SEAT": "7 chỗ" },
     fleetTitle: "Chọn xe theo số người",
     fleet: {
       "4_SEAT": { title: "Xe 4 chỗ", fit: "Hợp nhất cho 1–3 khách", text: "Sedan hoặc hatchback, gọn và tiết kiệm. Đi 4 người thì nên mang ít hành lý." },
       "7_SEAT": { title: "Xe 7 chỗ", fit: "Hợp nhất cho 4–6 khách", text: "MPV hoặc SUV, rộng cho gia đình và hành lý. Đi đủ 7 người thì khoang hành lý sẽ hẹp." },
     },
+    /** Số khách và hành lý hợp nhất, hiện kèm icon. */
+    fleetFacts: { "4_SEAT": ["1–3 khách", "Hành lý gọn"], "7_SEAT": ["4–6 khách", "Nhiều hành lý"] },
     from: "từ",
     faqTitle: "Câu hỏi thường gặp",
     faq: (r: { deposit: boolean; feePercent: number; freeCancelHours: number; minLeadHours: number; returnOffer: ReturnOffer | null }) => [
@@ -166,7 +168,7 @@ export const vi = {
       { id: "badge", q: "Làm sao biết xe có phù hiệu?", a: "Biển số và số phù hiệu ghi trong hợp đồng vận chuyển. Phù hiệu dán trên kính xe, bạn đối chiếu trước khi lên xe." },
     ],
     ctaTitle: "Sẵn sàng lên đường?",
-    ctaText: "Chọn tuyến để xem giá, không cần tạo tài khoản.",
+    ctaText: "Xem giá ngay, không cần tài khoản.",
     ctaBook: "Đặt xe ngay",
   },
   booking: {

@@ -73,8 +73,9 @@ export const en: Dict = {
     kicker: "PRIVATE CARS WITH DRIVER",
     title: "Private car with driver",
     titleAccent: "from Ho Chi Minh City",
-    mobileTagline: "A registered transport cooperative. Door to door, one all-in fare.",
-    intro: "A whole 4-seat or 7-seat car with a driver, never shared. We are a registered transport cooperative with years of experience on long-distance routes.",
+    /** 3 ý chính dưới tiêu đề, có icon. */
+    perks: { whole: "Private, never shared", allIn: "One all-in fare", badge: "Officially badged cars" },
+    perkReturn: (percent: number) => `${percent}% off the return trip`,
     promises: (deposit: boolean, returnPercent = 0) => [
       "Cars carry the official contract-vehicle badge, with a transport contract for every trip",
       "One all-in fare: fuel, tolls and driver included",
@@ -83,20 +84,19 @@ export const en: Dict = {
     ],
     bookTitle: "Book a car, see the fare now",
     noRoutes: "No routes are open yet. Please call our hotline to book.",
-    trustKicker: "WHY VINADUONG",
     trustTitle: "Travel legally and know who is driving you",
     trust: {
       badge: {
         title: "Badged vehicles",
-        text: "Contract cars in Vietnam must carry a badge issued by the authorities. The plate and badge number are in your contract, so you can check them before you get in.",
+        text: "Badge on the windscreen, number in your contract.",
       },
       papers: {
         title: "A registered cooperative",
-        text: "The cooperative signs the contract and is responsible to you. It is not a verbal deal with an unknown car.",
+        text: "The cooperative signs and is responsible to you.",
       },
       experience: {
         title: (years: number) => (years > 0 ? `${years} ${years === 1 ? "year" : "years"} of experience` : "Years of experience"),
-        text: "Our drivers belong to the cooperative and know the long-distance routes from Ho Chi Minh City to the Mekong Delta, the south-east and Da Lat.",
+        text: "At home on the Mekong Delta, south-east and Da Lat routes.",
       },
     },
     taxCode: "Tax code",
@@ -105,29 +105,31 @@ export const en: Dict = {
     tripsIntro: "Our drivers have already scheduled these trips. If the time suits you, booking secures the car right away.",
     seeAll: "See all",
     stepsTitle: "Book in 4 steps",
-    steps: (deposit: boolean, bargain: boolean) => [
-      { title: "Choose a route, see the fare", text: `Pick where, when and which car. The all-in fare shows at once${bargain ? "; want it cheaper? Make an offer" : ""}.` },
-      { title: "A co-op driver accepts", text: "A driver who agrees to the fare takes the trip. You see their name, plate and car model." },
-      deposit
-        ? { title: "Pay a deposit or in full", text: "Scan the VietQR code to pay a deposit or the full fare to the cooperative's account." }
-        : { title: "Get your contract", text: "The trip is confirmed at once, no deposit. You get an e-contract and the driver's phone number." },
-      deposit
-        ? { title: "Get your contract & ride", text: "The e-contract and your driver's phone number arrive as soon as you pay." }
-        : { title: "Pay after the trip", text: "Pay the driver directly when you arrive, exactly the agreed fare." },
+    /** art: tên hình trong public/hinh/minh-hoa. */
+    steps: (deposit: boolean) => [
+      { art: "chon-tuyen", title: "Pick a route, see the fare" },
+      { art: "tai-xe", title: "A driver accepts" },
+      ...(deposit
+        ? [
+            { art: "quet-qr", title: "Scan the QR to pay" },
+            { art: "len-xe", title: "Get your contract & ride" },
+          ]
+        : [
+            { art: "hop-dong", title: "Get your contract" },
+            { art: "tra-tien", title: "Pay after the trip" },
+          ]),
     ],
     illustration: "Illustrative photo",
-    placesTitle: "Where are you going?",
-    placesIntro: (hub: string) => `Private car with pickup at your door in ${hub}, one fare for the whole car.`,
     priceTitle: (hub: string) => `Fares from ${hub}`,
-    priceIntro: "One-way fare for the whole car, same price for the return direction. Fuel, tolls and driver included.",
-    destination: "Destination",
-    bookRoute: "Book",
-    bookRouteTo: (zone: string) => `Book a car to ${zone}`,
+    priceIntro: "One-way fare for the whole car. Fuel, tolls and driver included.",
+    seats: { "4_SEAT": "4 seats", "7_SEAT": "7 seats" },
     fleetTitle: "Pick a car for your group",
     fleet: {
       "4_SEAT": { title: "4-seat car", fit: "Best for 1–3 passengers", text: "A compact, economical sedan or hatchback. With 4 people, travel light." },
       "7_SEAT": { title: "7-seat car", fit: "Best for 4–6 passengers", text: "A roomy MPV or SUV for families and luggage. With all 7 seats taken, luggage space is limited." },
     },
+    /** Số khách và hành lý hợp nhất, hiện kèm icon. */
+    fleetFacts: { "4_SEAT": ["1–3 people", "Light luggage"], "7_SEAT": ["4–6 people", "More luggage"] },
     from: "from",
     faqTitle: "Frequently asked questions",
     faq: (r: { deposit: boolean; feePercent: number; freeCancelHours: number; minLeadHours: number; returnOffer: ReturnOffer | null }) => [
@@ -167,7 +169,7 @@ export const en: Dict = {
       { id: "badge", q: "How do I know the car is badged?", a: "The plate and badge number are in your transport contract. The badge is on the windscreen; check it before you get in." },
     ],
     ctaTitle: "Ready to go?",
-    ctaText: "Choose a route to see the fare. No account needed.",
+    ctaText: "See the fare now. No account needed.",
     ctaBook: "Book a car",
   },
   booking: {

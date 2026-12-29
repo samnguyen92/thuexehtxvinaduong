@@ -4,18 +4,19 @@ import { ArrowRight } from "lucide-react";
 import { articlePath, type ArticleSummary } from "@/lib/articles";
 import { coverOf } from "@/lib/guide-images";
 
-/** Lưới bài cẩm nang. Cẩm nang chỉ có tiếng Việt nên chữ để thẳng ở đây. */
-export function ArticleGrid({ articles, heading: H = "h3" }: { articles: ArticleSummary[]; heading?: "h2" | "h3" }) {
+/** Lưới bài cẩm nang. `compact`: chỉ hình và tiêu đề, một bài thì thẻ nằm ngang. Cẩm nang chỉ có tiếng Việt nên chữ để thẳng ở đây. */
+export function ArticleGrid({ articles, heading: H = "h3", compact = false }: { articles: ArticleSummary[]; heading?: "h2" | "h3"; compact?: boolean }) {
+  const wide = compact && articles.length === 1;
   return (
-    <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <ul className={`mt-6 grid gap-4 ${wide ? "" : "sm:grid-cols-2 lg:grid-cols-3"}`}>
       {articles.map((x) => (
         <li key={x.id} className="min-w-0">
-          <Link href={articlePath(x)} className="group flex h-full flex-col overflow-hidden rounded-xl border bg-background transition-colors hover:border-primary">
+          <Link href={articlePath(x)} className={`group flex h-full flex-col overflow-hidden rounded-2xl border bg-background transition-colors hover:border-primary ${wide ? "sm:flex-row sm:items-center" : ""}`}>
             {/* Hình bìa chỉ để trang trí, tiêu đề ngay dưới đã nói đủ. */}
-            <Image src={coverOf(x.zone?.code).src} alt="" width={1200} height={630} sizes="(min-width: 1024px) 368px, (min-width: 640px) 50vw, 100vw" className="aspect-[1200/630] w-full object-cover" />
-            <div className="flex flex-1 flex-col gap-2 p-5">
-              <H className="font-heading text-lg leading-snug font-semibold text-balance break-words group-hover:text-primary">{x.title}</H>
-              <span className="flex-1 text-sm leading-relaxed text-muted-foreground">{x.excerpt}</span>
+            <Image src={coverOf(x.zone?.code).src} alt="" width={1200} height={630} sizes="(min-width: 1024px) 368px, (min-width: 640px) 50vw, 100vw" className={`aspect-[1200/630] w-full object-cover ${wide ? "sm:w-1/2" : ""}`} />
+            <div className={`flex flex-1 flex-col gap-2 p-5 ${wide ? "sm:p-10" : ""}`}>
+              <H className={`flex-1 font-heading text-lg leading-snug font-semibold text-balance break-words group-hover:text-primary ${wide ? "sm:text-2xl" : ""}`}>{x.title}</H>
+              {!compact && <span className="flex-1 text-sm leading-relaxed text-muted-foreground">{x.excerpt}</span>}
               <span className="flex items-center gap-1 pt-1 text-sm font-medium text-primary">
                 Đọc bài <ArrowRight className="size-4" />
               </span>
@@ -38,7 +39,7 @@ export function ArticleSection({ articles, title }: { articles: ArticleSummary[]
           Tất cả bài <ArrowRight className="size-4" />
         </Link>
       </div>
-      <ArticleGrid articles={articles} />
+      <ArticleGrid articles={articles} compact />
     </section>
   );
 }

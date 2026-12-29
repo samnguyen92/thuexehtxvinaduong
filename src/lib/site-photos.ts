@@ -7,6 +7,9 @@ export const HERO_PHOTO = `${DIR}/dau-trang.webp`;
 /** Xe minh hoạ, không phải xe của HTX: chỗ nào hiện cũng phải ghi "Ảnh minh hoạ". */
 export const CAR_PHOTOS: Record<string, string> = { "4_SEAT": `${DIR}/xe-4-cho.webp`, "7_SEAT": `${DIR}/xe-7-cho.webp` };
 
+/** Hình vẽ minh hoạ tông đen đỏ, tự vẽ. */
+export const artOf = (name: string) => `/hinh/minh-hoa/${name}.svg`;
+
 /** Nơi nào chưa có ảnh chụp thì thẻ dùng hình vẽ của cẩm nang. */
 const PLACES: Record<string, string> = {
   VUNG_TAU: `${DIR}/vung-tau.webp`,
