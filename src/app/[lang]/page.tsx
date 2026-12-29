@@ -1,11 +1,13 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, BadgeCheck, CalendarClock, CarFront, CircleX, Luggage, Phone, Repeat, Tag, Users, Wallet } from "lucide-react";
+import { ArrowRight, CalendarClock, CircleX, Phone, Repeat, Wallet } from "lucide-react";
 import { ArticleSection } from "@/components/site/article-list";
 import { listArticles } from "@/lib/articles";
+import { CarFacts } from "@/components/site/car-facts";
 import { FaqList, faqJsonLd } from "@/components/site/faq-list";
 import { JsonLd } from "@/components/site/json-ld";
 import { HeroBackdrop } from "@/components/site/hero-backdrop";
+import { Perks } from "@/components/site/perks";
 import { PlaceCard } from "@/components/site/place-card";
 import { TripCard } from "@/components/site/trip-card";
 import { ReviewSection } from "@/components/site/review-section";
@@ -59,12 +61,6 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
   const deposit = rules.depositRequired;
   const maxDiscount = maxDiscountOf(rules);
   const returnOffer = returnOfferOf(rules);
-  const perks = [
-    { icon: CarFront, text: h.perks.whole },
-    { icon: Tag, text: h.perks.allIn },
-    { icon: BadgeCheck, text: h.perks.badge },
-    ...(returnOffer?.discountPercent ? [{ icon: Repeat, text: h.perkReturn(returnOffer.discountPercent) }] : []),
-  ];
 
   // Bảng giá: các tuyến đi từ vùng đầu tiên (TP.HCM).
   const hub = zones[0];
@@ -108,16 +104,7 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
             <h1 className="mt-3 font-heading text-[2rem] leading-[1.1] font-bold text-balance sm:text-5xl lg:text-[3.4rem]">
               {h.title} <span className="block text-primary brightness-125">{h.titleAccent}</span>
             </h1>
-            <ul className={`mt-5 grid gap-2 sm:mt-8 sm:max-w-xl sm:gap-4 ${perks.length > 3 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"}`}>
-              {perks.map(({ icon: Icon, text }) => (
-                <li key={text} className="flex flex-col items-center gap-2 text-center text-xs leading-snug font-medium sm:items-start sm:text-left sm:text-base">
-                  <span className="grid size-11 place-items-center rounded-xl bg-primary sm:size-14">
-                    <Icon className="size-6 sm:size-7" />
-                  </span>
-                  {text}
-                </li>
-              ))}
-            </ul>
+            <Perks lang={lang} returnPercent={returnOffer?.discountPercent} />
           </div>
           <div id="dat-xe" className="scroll-mt-20 rounded-2xl bg-background p-4 text-foreground shadow-2xl sm:p-6">
             <h2 className="mb-4 font-heading text-xl font-semibold">{h.bookTitle}</h2>
@@ -187,7 +174,6 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
         <h2 className={H2}>{h.fleetTitle}</h2>
         <ul className="mt-6 grid grid-cols-2 gap-3 sm:gap-5">
           {VEHICLE_TYPES.map((v) => {
-            const [people, bags] = h.fleetFacts[v as keyof typeof h.fleetFacts];
             const vehiclePage = VEHICLE_PAGES.find((x) => x.vehicleType === v);
             const price = lowest(v);
             return (
@@ -213,14 +199,7 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
                       </p>
                     )}
                   </div>
-                  <ul className="mt-3 grid gap-2 text-sm font-medium sm:flex sm:gap-6 sm:text-base">
-                    <li className="flex items-center gap-2">
-                      <Users className="size-5 shrink-0 text-primary" /> {people}
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <Luggage className="size-5 shrink-0 text-primary" /> {bags}
-                    </li>
-                  </ul>
+                  <CarFacts vehicle={v} lang={lang} />
                 </div>
               </li>
             );

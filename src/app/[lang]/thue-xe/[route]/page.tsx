@@ -2,14 +2,17 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeftRight, Check, ChevronRight, Clock, MapPin, Milestone } from "lucide-react";
+import { ArrowLeftRight, ArrowRight, CarFront, ChevronRight, Clock, MapPin, Milestone, Tag } from "lucide-react";
 import { ArticleSection } from "@/components/site/article-list";
 import { listArticles } from "@/lib/articles";
+import { CarFacts } from "@/components/site/car-facts";
 import { FaqList, faqJsonLd } from "@/components/site/faq-list";
 import { HeroBackdrop } from "@/components/site/hero-backdrop";
 import { JsonLd } from "@/components/site/json-ld";
+import { Perks } from "@/components/site/perks";
 import { ReviewSection } from "@/components/site/review-section";
 import { RouteCard } from "@/components/site/route-card";
+import { RouteMap } from "@/components/site/route-map";
 import { TripCard } from "@/components/site/trip-card";
 import { TrustGrid } from "@/components/site/trust-grid";
 import { dict, isLocale, lp, zoneName, type Locale } from "@/i18n";
@@ -58,6 +61,8 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/thue-xe/[r
   };
 }
 
+const FAQ_ICONS = { price: Tag, time: Clock, pickup: MapPin, return: ArrowLeftRight, shared: CarFront };
+
 const SECTION = "mx-auto max-w-6xl px-4";
 const H2 = "font-heading text-2xl font-bold text-balance sm:text-3xl";
 
@@ -92,24 +97,23 @@ export default async function RouteDetailPage({ params }: PageProps<"/[lang]/thu
 
   const from = zoneGuide(origin.code, lang);
   const to = zoneGuide(destination.code, lang);
-  const road = origin.code === HUB_CODE ? to?.road : destination.code === HUB_CODE ? from?.road : undefined;
+  // Các chặng ghi theo chiều từ TP.HCM đi, chiều về thì đảo lại.
+  const outbound = origin.code === HUB_CODE;
+  const guide = outbound ? to : destination.code === HUB_CODE ? from : undefined;
+  const via = outbound ? guide?.via : guide?.via?.toReversed();
   const fare = to?.fare ?? from?.fare;
   const withFare = (s: string) => (fare ? `${s} ${fare}` : s);
-  const places = [
-    { title: t.pickupAt(a), items: from?.places ?? [] },
-    { title: t.dropoffAt(b), items: to?.places ?? [] },
-  ].filter((p) => p.items.length);
-
   const priceText = page.prices.map((p) => `${d.common.vehicle[p.vehicleType]} ${formatVnd(p.price)}`).join(", ");
   const duration = page.durationMinutes ? formatDuration(page.durationMinutes, lang) : "";
+  // Cọc, huỷ, đặt trước bao lâu đã có ở trang chủ; ở đây chỉ giữ câu riêng của tuyến.
   const common = d.home
     .faq({ deposit, feePercent: rules.feePercent, freeCancelHours: rules.freeCancelHours, minLeadHours: rules.minLeadHours, returnOffer })
-    .filter((f) => ["shared", "deposit", "cancel", "lead"].includes(f.id));
+    .filter((f) => f.id === "shared");
   const faq = [
-    { q: t.faqPriceQ(a, b), a: withFare(t.faqPriceA(priceText)) },
-    ...(duration ? [{ q: t.faqTimeQ(a, b), a: t.faqTimeA(page.distanceKm, duration) }] : []),
-    { q: t.faqPickupQ, a: t.faqPickupA(a, b) },
-    ...(reverse ? [{ q: t.faqReturnQ(b, a), a: returnOffer ? t.faqRoundTripA(returnOffer.discountPercent, b, a, formatVnd(reverse.from)) : t.faqReturnA(b, a, formatVnd(reverse.from)) }] : []),
+    { id: "price", q: t.faqPriceQ(a, b), a: withFare(t.faqPriceA(priceText)) },
+    ...(duration ? [{ id: "time", q: t.faqTimeQ(a, b), a: t.faqTimeA(page.distanceKm, duration) }] : []),
+    { id: "pickup", q: t.faqPickupQ, a: t.faqPickupA(a, b) },
+    ...(reverse ? [{ id: "return", q: t.faqReturnQ(b, a), a: returnOffer ? t.faqRoundTripA(returnOffer.discountPercent, b, a, formatVnd(reverse.from)) : t.faqReturnA(b, a, formatVnd(reverse.from)) }] : []),
     ...common,
   ];
 
@@ -170,14 +174,7 @@ export default async function RouteDetailPage({ params }: PageProps<"/[lang]/thu
                 </li>
               )}
             </ul>
-            <p className="mt-5 hidden max-w-xl text-lg text-white/85 sm:block">{t.intro(a, b)}</p>
-            <ul className="mt-6 hidden gap-3 text-white/85 sm:grid">
-              {d.home.promises(deposit, returnOffer?.discountPercent).map((p) => (
-                <li key={p} className="flex gap-2.5">
-                  <Check className="mt-0.5 size-5 shrink-0 text-primary" /> {p}
-                </li>
-              ))}
-            </ul>
+            <Perks lang={lang} returnPercent={returnOffer?.discountPercent} className="hidden sm:grid" />
           </div>
           <div id="dat-xe" className="scroll-mt-20 rounded-2xl bg-background p-4 text-foreground shadow-2xl sm:p-6">
             <h2 className="mb-4 font-heading text-xl font-semibold">{d.home.bookTitle}</h2>
@@ -200,32 +197,27 @@ export default async function RouteDetailPage({ params }: PageProps<"/[lang]/thu
       <section className={`${SECTION} pt-12 sm:pt-16`}>
         <h2 className={H2}>{t.priceTitle(a, b)}</h2>
         <p className="mt-2 text-muted-foreground">{withFare(t.priceIntro)}</p>
-        <ul className="mt-6 grid gap-4 sm:grid-cols-2">
+        <ul className="mt-6 grid grid-cols-2 gap-3 sm:gap-5">
           {page.prices.map((p) => {
-            const car = d.home.fleet[p.vehicleType as keyof typeof d.home.fleet];
             const back = returnOffer && reverse?.prices.find((x) => x.vehicleType === p.vehicleType)?.price;
             const backPrice = back ? returnLegPrice(back, returnOffer.discountPercent) : 0;
             return (
               <li key={p.vehicleType} className="overflow-hidden rounded-2xl border bg-background shadow-sm">
                 {CAR_PHOTOS[p.vehicleType] && (
-                  <div className="relative aspect-[16/9]">
-                    <Image src={CAR_PHOTOS[p.vehicleType]} alt="" fill sizes="(min-width: 1152px) 552px, (min-width: 640px) 50vw, 100vw" className="object-cover" />
-                    <span className="absolute right-3 bottom-3 rounded-full bg-black/60 px-2.5 py-1 text-xs text-white">{d.home.illustration}</span>
+                  <div className="relative aspect-[4/3] sm:aspect-[16/9]">
+                    <Image src={CAR_PHOTOS[p.vehicleType]} alt="" fill sizes="(min-width: 1152px) 552px, 50vw" className="object-cover" />
+                    <span className="absolute right-2 bottom-2 rounded-full bg-black/60 px-2 py-0.5 text-[0.7rem] text-white sm:right-3 sm:bottom-3 sm:text-xs">{d.home.illustration}</span>
                   </div>
                 )}
-                <div className="p-5">
+                <div className="p-3 sm:p-5">
                   <h3 className="font-heading text-lg font-semibold">{d.common.vehicle[p.vehicleType]}</h3>
-                  <p className="mt-1 font-heading text-3xl font-bold text-primary tabular-nums">{formatVnd(p.price)}</p>
+                  <p className="mt-1 font-heading text-xl font-bold text-primary sm:text-3xl tabular-nums">{formatVnd(p.price)}</p>
                   {back ? (
                     <p className="mt-1 text-sm font-medium">
                       {t.roundTripPrice(formatVnd(p.price + backPrice), back > backPrice ? formatVnd(back - backPrice) : "")}
                     </p>
                   ) : null}
-                  {car && (
-                    <p className="mt-2 text-sm text-muted-foreground">
-                      {car.fit}. {car.text}
-                    </p>
-                  )}
+                  <CarFacts vehicle={p.vehicleType} lang={lang} />
                 </div>
               </li>
             );
@@ -252,27 +244,16 @@ export default async function RouteDetailPage({ params }: PageProps<"/[lang]/thu
         </section>
       )}
 
-      {(road || places.length > 0) && (
+      {(via || from?.places.length || to?.places.length) && (
         <section className={`${SECTION} pt-12 sm:pt-16`}>
           <h2 className={H2}>{t.guideTitle(a, b)}</h2>
-          {road && <p className="mt-3 max-w-3xl leading-relaxed text-muted-foreground">{road}</p>}
-          {places.length > 0 && (
-            <div className="mt-6 grid gap-6 sm:grid-cols-2">
-              {places.map((p) => (
-                <div key={p.title}>
-                  <h3 className="font-heading font-semibold">{p.title}</h3>
-                  <ul className="mt-2 grid gap-1.5 text-muted-foreground">
-                    {p.items.map((x) => (
-                      <li key={x} className="flex gap-2">
-                        <MapPin className="mt-1 size-4 shrink-0 text-primary" /> {x}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
-            </div>
-          )}
-          <p className="mt-4 text-sm text-muted-foreground">{t.anyAddress}</p>
+          <RouteMap
+            from={{ name: a, title: t.pickupAt(a), places: from?.places ?? [] }}
+            to={{ name: b, title: t.dropoffAt(b), places: to?.places ?? [] }}
+            via={via ?? []}
+            tip={guide?.tip}
+            note={t.anyAddress}
+          />
         </section>
       )}
 
@@ -284,16 +265,22 @@ export default async function RouteDetailPage({ params }: PageProps<"/[lang]/thu
 
       <section className="mx-auto max-w-3xl px-4 pt-12 sm:pt-16">
         <h2 className={H2}>{t.faqTitle(a, b)}</h2>
-        <FaqList items={faq} />
+        <FaqList items={faq} icons={FAQ_ICONS} />
       </section>
 
       <section className={`${SECTION} py-12 sm:py-16`}>
         {others.length > 0 && (
           <>
-            <h2 className={H2}>{t.moreTitle}</h2>
-            <ul className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="flex flex-wrap items-end justify-between gap-2">
+              <h2 className={H2}>{t.moreTitle}</h2>
+              <Link href={lp(lang, "/thue-xe")} className="flex items-center gap-1 py-1 font-medium text-primary">
+                {t.seeAll} <ArrowRight className="size-4" />
+              </Link>
+            </div>
+            {/* Điện thoại: vuốt ngang, thẻ kế tiếp ló ra để biết còn nữa. */}
+            <ul className="-mx-4 mt-6 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-3">
               {others.map((r) => (
-                <li key={r.slug}>
+                <li key={r.slug} className="w-64 shrink-0 snap-start sm:w-auto">
                   <RouteCard route={r} lang={lang} />
                 </li>
               ))}
