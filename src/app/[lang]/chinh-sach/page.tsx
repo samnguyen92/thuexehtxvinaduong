@@ -1,16 +1,67 @@
+import type { ReactNode } from "react";
 import type { Metadata } from "next";
+import { CalendarCheck2, CalendarX2, ChevronDown, HandCoins, QrCode, ShieldCheck, Tag, Wallet, type LucideIcon } from "lucide-react";
 import { formatVnd } from "@/lib/labels";
 import { maxDiscountOf, returnOfferOf } from "@/lib/pricing";
-import { getSetting } from "@/lib/settings";
-import { dict, isLocale } from "@/i18n";
+import { getSetting, type BookingRules } from "@/lib/settings";
+import { dict, isLocale, type Locale } from "@/i18n";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/chinh-sach">): Promise<Metadata> {
   const { lang } = await params;
   return { title: dict(isLocale(lang) ? lang : "vi").policy.metaTitle };
 }
 
-const ARTICLE =
-  "rounded-2xl border bg-background p-6 text-[15px] leading-relaxed [&_h2]:mt-6 [&_h2]:font-heading [&_h2]:text-lg [&_h2]:font-semibold [&_li]:mt-1 [&_ul]:list-disc [&_ul]:pl-5";
+/** Một mục điều khoản, bấm để mở. */
+function Terms({ icon: Icon, title, children }: { icon: LucideIcon; title: string; children: ReactNode }) {
+  return (
+    <details className="group rounded-2xl border bg-background">
+      <summary className="flex cursor-pointer list-none items-center gap-3 p-4 font-heading text-lg font-semibold [&::-webkit-details-marker]:hidden">
+        <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+          <Icon className="size-5" />
+        </span>
+        <h3 className="flex-1">{title}</h3>
+        <ChevronDown className="size-5 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
+      </summary>
+      <div className="px-5 pb-5 text-[15px] leading-relaxed sm:pl-[4.25rem] [&_li]:mt-1 [&_ul]:list-disc [&_ul]:pl-5">{children}</div>
+    </details>
+  );
+}
+
+/** Tiêu đề trang và các ý chính kèm icon, theo đúng cài đặt cọc, huỷ trong quản trị. */
+function PolicyBrief({ rules, company, lang }: { rules: BookingRules; company: string; lang: Locale }) {
+  const t = dict(lang).policy;
+  const b = t.brief;
+  const items: { icon: LucideIcon; text: string[]; bad?: boolean }[] = rules.depositRequired
+    ? [
+        { icon: HandCoins, text: b.free },
+        { icon: QrCode, text: b.deposit(rules.feePercent) },
+        { icon: CalendarCheck2, text: b.early(rules.freeCancelHours) },
+        { icon: CalendarX2, text: b.late(rules.freeCancelHours), bad: true },
+      ]
+    : [
+        { icon: HandCoins, text: b.noDeposit },
+        { icon: Wallet, text: b.payAfter },
+        { icon: CalendarCheck2, text: b.cancelFree },
+      ];
+  return (
+    <>
+      <h1 className="font-heading text-2xl font-bold sm:text-3xl">{t.title}</h1>
+      <p className="mt-2 text-muted-foreground">{t.scope(company)}</p>
+      <ul className={`mt-6 grid gap-3 sm:gap-4 ${items.length > 3 ? "grid-cols-2" : "sm:grid-cols-3"}`}>
+        {items.map(({ icon: Icon, text: [title, note], bad }) => (
+          <li key={title} className="flex flex-col items-center gap-1 rounded-2xl border bg-background p-4 text-center sm:p-6">
+            <span className={`mb-2 grid size-14 place-items-center rounded-full ${bad ? "bg-brand-black text-white" : "bg-primary text-primary-foreground"}`}>
+              <Icon className="size-7" />
+            </span>
+            <b className="font-heading leading-snug sm:text-lg">{title}</b>
+            <span className="text-sm text-muted-foreground">{note}</span>
+          </li>
+        ))}
+      </ul>
+      <h2 className="mt-10 font-heading text-xl font-bold sm:text-2xl">{t.detail}</h2>
+    </>
+  );
+}
 
 export default async function PolicyPage({ params }: PageProps<"/[lang]/chinh-sach">) {
   const { lang } = await params;
@@ -20,11 +71,9 @@ export default async function PolicyPage({ params }: PageProps<"/[lang]/chinh-sa
   if (lang === "en") {
     return (
       <main className="mx-auto max-w-3xl px-4 py-10">
-        <article className={ARTICLE}>
-          <h1 className="font-heading text-2xl font-bold">Booking & cancellation policy</h1>
-          <p className="mt-2 text-muted-foreground">Applies to every trip booked on the website of {company.name}.</p>
-
-          <h2>{maxDiscount > 0 ? "Prices and offers" : "Prices"}</h2>
+        <PolicyBrief rules={rules} company={company.name} lang={lang === "en" ? "en" : "vi"} />
+<div className="mt-4 grid gap-3">
+<Terms icon={Tag} title={maxDiscount > 0 ? "Prices and offers" : "Prices"}>
           <ul>
             <li>Prices shown are one-way fares for the whole car, including fuel, tolls and the driver.</li>
             {returnOffer && (
@@ -40,8 +89,8 @@ export default async function PolicyPage({ params }: PageProps<"/[lang]/chinh-sa
               </>
             )}
           </ul>
-
-          <h2>Payment</h2>
+</Terms>
+<Terms icon={Wallet} title="Payment">
           <ul>
 {rules.depositRequired ? (
 <>
@@ -58,8 +107,8 @@ export default async function PolicyPage({ params }: PageProps<"/[lang]/chinh-sa
 </>
 )}
           </ul>
-
-          <h2>Cancellation</h2>
+</Terms>
+<Terms icon={CalendarX2} title="Cancellation">
           <ul>
 {rules.depositRequired ? (
 <>
@@ -83,23 +132,22 @@ export default async function PolicyPage({ params }: PageProps<"/[lang]/chinh-sa
 </>
 )}
           </ul>
-
-          <h2>Personal information</h2>
+</Terms>
+<Terms icon={ShieldCheck} title="Personal information">
           <p>Your name, phone number and addresses are used only to carry out the trip and draw up the transport contract. Your phone number is shared with the driver only once the trip is confirmed.</p>
           <p className="mt-2">While your booking waits for a driver, its code, route, pickup time, car type, number of passengers and fare are shown to the cooperative&apos;s drivers so they can accept it. Signed-in drivers also see the pickup and drop-off addresses and your notes, but not your name or phone number.</p>
           <p className="mt-2">If you review a trip, the cooperative sees your review with your booking. A comment is published on the website only if you agree, with your short name and the route, never your phone number. To have it removed, contact us.</p>
           <p className="mt-2">Messages you send in the website chat are stored so we can help you. They are processed by an AI service to write replies, and our staff can read them.</p>
-        </article>
+</Terms>
+</div>
       </main>
     );
   }
   return (
     <main className="mx-auto max-w-3xl px-4 py-10">
-      <article className={ARTICLE}>
-        <h1 className="font-heading text-2xl font-bold">Chính sách đặt xe & huỷ chuyến</h1>
-        <p className="mt-2 text-muted-foreground">Áp dụng cho mọi chuyến đặt qua website của {company.name}.</p>
-
-        <h2>{maxDiscount > 0 ? "Giá và trả giá" : "Giá chuyến"}</h2>
+      <PolicyBrief rules={rules} company={company.name} lang={lang === "en" ? "en" : "vi"} />
+<div className="mt-4 grid gap-3">
+<Terms icon={Tag} title={maxDiscount > 0 ? "Giá và trả giá" : "Giá chuyến"}>
         <ul>
           <li>Giá hiển thị là giá trọn gói một chiều, đã gồm xăng, phí cầu đường và tài xế.</li>
           {returnOffer && (
@@ -115,8 +163,8 @@ export default async function PolicyPage({ params }: PageProps<"/[lang]/chinh-sa
             </>
           )}
         </ul>
-
-        <h2>Thanh toán</h2>
+</Terms>
+<Terms icon={Wallet} title="Thanh toán">
         <ul>
 {rules.depositRequired ? (
 <>
@@ -133,8 +181,8 @@ export default async function PolicyPage({ params }: PageProps<"/[lang]/chinh-sa
 </>
 )}
         </ul>
-
-        <h2>Huỷ chuyến</h2>
+</Terms>
+<Terms icon={CalendarX2} title="Huỷ chuyến">
         <ul>
 {rules.depositRequired ? (
 <>
@@ -158,13 +206,14 @@ export default async function PolicyPage({ params }: PageProps<"/[lang]/chinh-sa
 </>
 )}
         </ul>
-
-        <h2>Thông tin cá nhân</h2>
+</Terms>
+<Terms icon={ShieldCheck} title="Thông tin cá nhân">
         <p>Họ tên, số điện thoại và địa chỉ chỉ dùng để thực hiện chuyến đi và lập hợp đồng vận chuyển. Số điện thoại chỉ chia sẻ cho tài xế sau khi chuyến được chốt.</p>
         <p className="mt-2">Trong lúc chờ tài xế, mã đơn, tuyến, giờ đón, loại xe, số khách và giá được gửi tới tài xế của HTX để họ nhận chuyến, không hiện công khai trên website. Tài xế đã đăng nhập xem thêm được địa chỉ và ghi chú, nhưng không thấy họ tên và số điện thoại của bạn.</p>
         <p className="mt-2">Khi bạn đánh giá chuyến đi, HTX xem được đánh giá kèm đơn của bạn. Nhận xét chỉ được đăng lên website khi bạn đồng ý, kèm tên rút gọn và tuyến đã đi, không kèm số điện thoại. Muốn gỡ xuống, bạn liên hệ HTX.</p>
         <p className="mt-2">Tin nhắn bạn gửi ở khung chat website được lưu để hỗ trợ bạn, được gửi tới dịch vụ AI để soạn câu trả lời, và nhân viên HTX có thể đọc.</p>
-      </article>
+</Terms>
+</div>
     </main>
   );
 }

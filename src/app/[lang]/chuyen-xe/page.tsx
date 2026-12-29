@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
-import { Route } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { listOpenEmptyTrips } from "@/lib/empty-trips";
@@ -8,6 +8,7 @@ import { TripCard } from "@/components/site/trip-card";
 import { maxDiscountOf } from "@/lib/pricing";
 import { getSetting } from "@/lib/settings";
 import { getBookingData } from "@/lib/site";
+import { artOf } from "@/lib/site-photos";
 import { dict, isLocale, lp, zoneName } from "@/i18n";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/chuyen-xe">): Promise<Metadata> {
@@ -65,12 +66,15 @@ export default async function TripsPage({ params, searchParams }: PageProps<"/[l
       </form>
 
       {trips.length === 0 ? (
-        <div className="grid justify-items-center gap-3 rounded-xl border border-dashed bg-background p-8 text-center">
-          <Route className="size-8 text-muted-foreground" />
-          <p className="text-muted-foreground">{t.empty(Boolean(from || to), bargain)}</p>
-          <Button render={<Link href={lp(lang, "/#dat-xe")} />} nativeButton={false}>
-            {t.bookOwn(bargain)}
-          </Button>
+        <div className="grid items-center overflow-hidden rounded-2xl border bg-background sm:grid-cols-2">
+          <Image src={artOf("lich-trong")} alt="" width={240} height={180} className="aspect-[4/3] w-full object-cover" />
+          <div className="grid justify-items-center gap-3 p-6 text-center sm:justify-items-start sm:p-8 sm:text-left">
+            <h2 className="font-heading text-xl font-bold text-balance sm:text-2xl">{t.emptyTitle(Boolean(from || to))}</h2>
+            <p className="text-muted-foreground">{t.emptyText}</p>
+            <Button size="lg" className="mt-1 h-12 px-6 text-base" render={<Link href={lp(lang, "/#dat-xe")} />} nativeButton={false}>
+              {t.bookOwn(bargain)}
+            </Button>
+          </div>
         </div>
       ) : (
         <ul className="grid gap-3">

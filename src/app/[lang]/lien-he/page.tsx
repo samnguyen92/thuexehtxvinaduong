@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
-import { Check, Mail, MapPin, MessageCircle, Phone } from "lucide-react";
+import { CalendarDays, Clock, Luggage, Mail, MapPin, MapPinned, MessageCircle, Phone, Repeat, Users } from "lucide-react";
 import { PageHero } from "@/components/site/page-hero";
 import { Button } from "@/components/ui/button";
 import { dict, isLocale, lp } from "@/i18n";
 import { telHref } from "@/lib/phone";
 import { getSetting } from "@/lib/settings";
-import { heroPhoto } from "@/lib/site-photos";
+import { artOf, heroPhoto } from "@/lib/site-photos";
 import { getZalo, oaChatUrl } from "@/lib/zalo/client";
 
 // Đổi thông tin HTX trong quản trị gọi revalidateSite(); mốc này chỉ để phòng hờ.
@@ -37,9 +38,16 @@ export default async function ContactPage({ params }: PageProps<"/[lang]/lien-he
     company.email && { icon: Mail, label: t.email, value: company.email, href: `mailto:${company.email}` },
     company.address && { icon: MapPin, label: t.address, value: company.address, href: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(company.address)}` },
   ].filter((c) => !!c);
-  const lists = [
-    { title: t.whenTitle, items: t.when },
-    { title: t.tellTitle, items: t.tell },
+  const when = [
+    { icon: Repeat, text: t.when.round },
+    { icon: CalendarDays, text: t.when.days },
+    { icon: Users, text: t.when.group },
+    { icon: MapPinned, text: t.when.route },
+  ];
+  const tell = [
+    { icon: MapPin, text: t.tell.where },
+    { icon: Clock, text: t.tell.time },
+    { icon: Luggage, text: t.tell.people },
   ];
   return (
     <main>
@@ -68,20 +76,35 @@ export default async function ContactPage({ params }: PageProps<"/[lang]/lien-he
         ) : (
           <p className="rounded-2xl border bg-background p-5">{t.none}</p>
         )}
-        <div className="mt-10 grid gap-8 sm:grid-cols-2 sm:gap-12">
-          {lists.map((l) => (
-            <section key={l.title}>
-              <h2 className="font-heading text-xl font-bold sm:text-2xl">{l.title}</h2>
-              <ul className="mt-4 grid gap-3">
-                {l.items.map((x) => (
-                  <li key={x} className="flex gap-2.5">
-                    <Check className="mt-0.5 size-5 shrink-0 text-primary" /> {x}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
-        </div>
+        <section className="mt-12 sm:mt-16">
+          <h2 className="font-heading text-2xl font-bold sm:text-3xl">{t.whenTitle}</h2>
+          <ul className="mt-6 grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
+            {when.map(({ icon: Icon, text }) => (
+              <li key={text} className="flex flex-col items-center gap-3 rounded-2xl border bg-background p-5 text-center font-medium sm:py-8">
+                <span className="grid size-14 place-items-center rounded-full bg-primary/10 text-primary">
+                  <Icon className="size-7" />
+                </span>
+                {text}
+              </li>
+            ))}
+          </ul>
+        </section>
+        <section className="mt-12 grid items-center gap-6 sm:mt-16 sm:grid-cols-2 sm:gap-12">
+          <Image src={artOf("tu-van")} alt="" width={240} height={180} className="aspect-[16/10] w-full rounded-2xl object-cover" />
+          <div>
+            <h2 className="font-heading text-2xl font-bold text-balance sm:text-3xl">{t.tellTitle}</h2>
+            <ul className="mt-5 grid gap-3">
+              {tell.map(({ icon: Icon, text }) => (
+                <li key={text} className="flex items-center gap-4 text-lg font-medium">
+                  <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+                    <Icon className="size-6" />
+                  </span>
+                  {text}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
         <section className="mt-12 flex flex-wrap items-center justify-between gap-5 rounded-2xl bg-brand-black p-6 text-white sm:p-8">
           <div>
             <h2 className="font-heading text-xl font-bold sm:text-2xl">{t.onlineTitle}</h2>
